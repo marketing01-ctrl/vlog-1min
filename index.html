@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="1분 브이로그">
+<meta name="theme-color" content="#e8341c">
+<title>1분 여행 브이로그</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Gowun+Dodum&family=IBM+Plex+Sans+KR:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+/*
+VOICE: 여행 중 한 손으로 쓰는 카메라 앱, 짧고 친절하게
+IDEA: 필름 롤 — 하루가 한 롤, 클립이 한 컷씩 이어진다
+PICTURE: 큰 촬영 버튼 아래 그날의 필름 스트립(구멍 뚫린 검은 띠 위 클립)
+COLOUR and TYPE: 흰 종이 + 필름 검정 + 셔터 빨강 #e8341c; IBM Plex Sans KR, 날짜는 Gowun Dodum
+LAYOUT: 한 열, 폰 우선. 날짜 탭 → 촬영 → 필름 → 하루 영상 만들기
+*/
+:root{color-scheme:light dark;--bg:light-dark(#fbfaf7,#121212);--ink:light-dark(#151515,#f1efe9);--sub:light-dark(#6b6862,#a7a39b);--line:light-dark(#e4e0d8,#2c2b29);--card:light-dark(#fff,#1c1c1b);--film:#161616;--red:#e8341c}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "IBM Plex Sans KR",system-ui,sans-serif;overflow-x:clip}
+main{max-width:640px;margin:0 auto;padding:20px 16px 60px}
+h1{word-break:keep-all;font-size:32px;line-height:1.05;margin:4px 0 6px;letter-spacing:-.02em}
+.lead{word-break:keep-all;color:var(--sub);margin:0 0 18px;font-size:15px}
+.days{display:flex;gap:8px;overflow-x:auto;padding-bottom:6px;scroll-snap-type:x mandatory}
+.days button{flex:none;scroll-snap-align:start;font:inherit;font-family:"Gowun Dodum",sans-serif;border:1.5px solid var(--line);background:var(--card);color:var(--ink);border-radius:999px;padding:8px 14px;min-height:44px;cursor:pointer}
+.days button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.days small{opacity:.7;margin-left:4px}
+.shoot{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;margin:18px 0}
+.btn{display:flex;align-items:center;justify-content:center;gap:10px;font:600 16px/1.2 inherit;font-family:inherit;border-radius:16px;min-height:52px;padding:12px 16px;cursor:pointer;border:1.5px solid var(--line);background:var(--card);color:var(--ink);text-align:center}
+.btn:focus-visible,.days button:focus-visible,.mini:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+.alb{grid-column:1/-1}
+.rec{grid-column:1/-1;background:var(--red);border-color:var(--red);color:#fff;min-height:96px;font-size:20px;border-radius:22px}
+.rec .dot{width:30px;height:30px;border-radius:50%;border:4px solid #fff;background:#fff;box-shadow:inset 0 0 0 4px var(--red)}
+.rec span small{display:block;font-weight:400;font-size:13px;opacity:.9}
+input[type=file]{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
+.strip{background:var(--film);border-radius:14px;padding:22px 12px;position:relative;min-height:170px}
+.strip::before,.strip::after{content:"";position:absolute;left:10px;right:10px;height:8px;background:repeating-linear-gradient(90deg,#fbfaf7 0 10px,transparent 10px 22px);opacity:.85;border-radius:2px}
+.strip::before{top:7px}.strip::after{bottom:7px}
+.frames{display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x mandatory;padding:4px 2px}
+.frame{flex:none;width:132px;scroll-snap-align:start;color:#eee;font-size:13px}
+.frame video{width:132px;height:176px;object-fit:cover;border-radius:6px;background:#2a2a2a;display:block}
+.frame .meta{display:flex;justify-content:space-between;margin-top:6px;white-space:nowrap}
+.frame .warn{color:#ffb4a6;font-size:12px}
+.tools{display:flex;gap:4px;margin-top:4px}
+.mini{flex:1;min-height:36px;border-radius:8px;border:0;background:#2e2e2e;color:#eee;font:inherit;font-size:13px;cursor:pointer}
+.empty{color:#bbb;text-align:center;padding:40px 10px;font-size:15px}
+.sum{display:flex;justify-content:space-between;color:var(--sub);font-size:14px;margin:10px 2px 18px}
+.opts{display:grid;gap:10px;background:var(--card);border:1.5px solid var(--line);border-radius:16px;padding:14px 16px;margin-bottom:12px}
+.opts label{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:40px}
+.opts select{font:inherit;font-size:16px;padding:6px 10px;border-radius:10px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink)}
+.opts input[type=checkbox]{width:22px;height:22px;accent-color:var(--red)}
+.make{width:100%;background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.btn[disabled]{opacity:.45;cursor:default}
+.prog{height:10px;border-radius:99px;background:var(--line);overflow:hidden;margin:14px 0 6px;display:none}
+.prog i{display:block;height:100%;width:0;background:var(--red);transition:width .3s}
+.status{font-size:14px;color:var(--sub);min-height:22px}
+.result{display:none;margin-top:14px}
+.result video{width:100%;max-height:70vh;border-radius:14px;background:#000}
+.result .row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;margin-top:10px}
+.note{font-size:13px;color:var(--sub);margin-top:22px;line-height:1.6}
+canvas#cv{display:none}
+main{padding-top:max(20px,env(safe-area-inset-top))}
+.cam{position:fixed;inset:0;background:#000;z-index:10;display:none;flex-direction:column}
+.cam.on{display:flex}
+.cam video{flex:1;width:100%;min-height:0;object-fit:cover;background:#000}
+.cam .top{position:absolute;top:0;left:0;right:0;display:flex;justify-content:space-between;align-items:center;padding:max(14px,env(safe-area-inset-top)) 16px 14px;color:#fff;font:600 17px/1 "IBM Plex Sans KR",sans-serif;background:linear-gradient(#0009,#0000)}
+.cam .time{font-variant-numeric:tabular-nums;padding:6px 12px;border-radius:99px;background:#0006}
+.cam .time.live{background:var(--red)}
+.cam .bar{display:flex;align-items:center;justify-content:space-around;padding:18px 16px max(22px,env(safe-area-inset-bottom));background:#000}
+.cam .ghost{min-width:72px;min-height:48px;border-radius:99px;border:0;background:#ffffff22;color:#fff;font:600 15px "IBM Plex Sans KR",sans-serif;cursor:pointer}
+.shutter{width:84px;height:84px;border-radius:50%;border:5px solid #fff;background:transparent;padding:6px;cursor:pointer;position:relative}
+.shutter i{display:block;width:100%;height:100%;border-radius:50%;background:var(--red);transition:all .2s}
+.shutter.live i{border-radius:10px;transform:scale(.55)}
+.shutter svg{position:absolute;inset:-5px;width:84px;height:84px;transform:rotate(-90deg)}
+.cam .err{position:absolute;left:16px;right:16px;top:40%;color:#fff;text-align:center;display:none}
+@media(prefers-reduced-motion:reduce){.prog i{transition:none}}
+</style>
+</head>
+<body>
+<main>
+<h1>1분 여행 브이로그</h1>
+<p class="lead">한 컷에 최대 1분까지 찍고, 하루가 끝나면 한 편으로 이어 붙여요.</p>
+
+<div class="days" id="days" aria-label="날짜"></div>
+
+<div class="shoot">
+  <button class="btn rec" id="recBtn" type="button"><span class="dot" aria-hidden="true"></span><span>지금 찍기<small>1분이 되면 자동으로 멈춰요</small></span></button>
+  <label class="btn alb" for="albIn">앨범에서 추가</label>
+</div>
+<input type="file" id="camIn" accept="video/*" capture="environment">
+<input type="file" id="albIn" accept="video/*" multiple>
+
+<div class="strip"><div class="frames" id="frames"></div></div>
+<div class="sum" id="sum"></div>
+
+<div class="opts">
+  <label>컷마다 날짜·시간 자막 <input type="checkbox" id="optCap" checked></label>
+  <label>컷당 최대 길이
+    <select id="optMax"><option value="10">10초</option><option value="30">30초</option><option value="60" selected>1분</option></select>
+  </label>
+  <label>화면 비율
+    <select id="optRatio"><option value="v">세로 9:16</option><option value="h">가로 16:9</option></select>
+  </label>
+</div>
+<button class="btn make" id="makeBtn" type="button">이날 영상 만들기</button>
+<div class="prog" id="prog"><i></i></div>
+<div class="status" id="status" role="status"></div>
+
+<div class="result" id="result">
+  <video id="out" controls playsinline></video>
+  <div class="row">
+    <button class="btn" id="saveBtn" type="button">영상 저장</button>
+    <button class="btn" id="closeBtn" type="button">닫기</button>
+  </div>
+</div>
+<canvas id="cv"></canvas>
+<div class="cam" id="cam" role="dialog" aria-label="촬영">
+  <video id="vf" autoplay muted playsinline></video>
+  <div class="top"><button class="ghost" id="camClose" type="button">닫기</button><span class="time" id="camTime">0:00 / 1:00</span><span style="width:72px"></span></div>
+  <div class="err" id="camErr"></div>
+  <div class="bar">
+    <span style="width:72px"></span>
+    <button class="shutter" id="shutter" type="button" aria-label="녹화 시작"><svg viewBox="0 0 84 84"><circle cx="42" cy="42" r="39.5" fill="none" stroke="#e8341c" stroke-width="5" stroke-dasharray="248.2" stroke-dashoffset="248.2" id="ring"/></svg><i></i></button>
+    <button class="ghost" id="camFlip" type="button">전환</button>
+  </div>
+</div>
+
+<p class="note">찍은 클립은 이 폰의 이 브라우저에만 저장돼요. 다른 기기에서는 보이지 않고, 브라우저 기록을 지우면 사라질 수 있으니 중요한 클립은 사진 앱에도 남겨 두세요. 영상 만들기는 실제 길이만큼 재생하며 녹화하는 방식이라 5분짜리면 5분 걸려요. 그동안 화면을 켜 두세요.</p>
+</main>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const pad=n=>String(n).padStart(2,'0');
+const dayKey=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+const dayLabel=k=>{const [y,m,d]=k.split('-').map(Number);const w='일월화수목금토'[new Date(y,m-1,d).getDay()];return m+'/'+d+' ('+w+')'};
+const timeLabel=ts=>{const d=new Date(ts);const h=d.getHours();return (h<12?'오전 ':'오후 ')+((h%12)||12)+':'+pad(d.getMinutes())};
+const fmtDur=s=>{s=Math.round(s);return Math.floor(s/60)+':'+pad(s%60)};
+
+let clips=[];            // {id, day, ts, order, dur, blob}
+let cur=dayKey(new Date());
+let outBlob=null, outName='';
+const urls=new Map();
+const urlOf=c=>{if(!urls.has(c.id))urls.set(c.id,URL.createObjectURL(c.blob));return urls.get(c.id)};
+
+/* ---------- storage (IndexedDB, 실패하면 메모리만) ---------- */
+let db=null;
+function openDB(){return new Promise(res=>{try{const r=indexedDB.open('vlog1min',1);r.onupgradeneeded=()=>r.result.createObjectStore('clips',{keyPath:'id'});r.onsuccess=()=>res(r.result);r.onerror=()=>res(null)}catch(e){res(null)}})}
+function tx(mode,fn){return new Promise(res=>{if(!db)return res(null);try{const t=db.transaction('clips',mode);const st=t.objectStore('clips');const r=fn(st);t.oncomplete=()=>res(r&&r.result);t.onerror=()=>res(null)}catch(e){res(null)}})}
+const saveClip=c=>tx('readwrite',st=>st.put(c));
+const delClip=id=>tx('readwrite',st=>st.delete(id));
+
+function getDur(blob){return new Promise(res=>{const v=document.createElement('video');v.preload='metadata';v.muted=true;v.playsInline=true;const u=URL.createObjectURL(blob);let done=false;const fin=d=>{if(done)return;done=true;URL.revokeObjectURL(u);res(isFinite(d)?d:0)};v.onloadedmetadata=()=>{if(isFinite(v.duration))fin(v.duration);else{v.currentTime=1e9;v.ontimeupdate=()=>fin(v.duration)}};v.onerror=()=>fin(0);setTimeout(()=>fin(v.duration),6000);v.src=u})}
+
+async function addFiles(files,fromCam){
+  const list=[...files];if(!list.length)return;
+  setStatus('클립 저장 중…');
+  for(const f of list){
+    const ts=fromCam?Date.now():(f.lastModified||Date.now());
+    const day=fromCam?cur:dayKey(new Date(ts));
+    let dur=await getDur(f);if(!dur&&f._dur)dur=f._dur;
+    const order=Math.max(0,...clips.filter(c=>c.day===day).map(c=>c.order))+1;
+    const c={id:Date.now().toString(36)+Math.random().toString(36).slice(2,7),day,ts,order,dur,blob:f};
+    clips.push(c);await saveClip(c);
+    if(!fromCam)cur=day;
+  }
+  if(!fromCam)sortDay(cur,true);
+  setStatus(db?'저장했어요.':'저장했어요. (이 브라우저는 보관이 안 돼서 새로고침하면 사라져요)');
+  render();
+}
+function dayClips(k){return clips.filter(c=>c.day===k).sort((a,b)=>a.order-b.order)}
+function sortDay(k,byTime){const l=clips.filter(c=>c.day===k);if(byTime)l.sort((a,b)=>a.ts-b.ts);l.forEach((c,i)=>{c.order=i+1;saveClip(c)})}
+
+/* ---------- 화면 ---------- */
+function render(){
+  const today=dayKey(new Date());
+  const keys=[...new Set([today,cur,...clips.map(c=>c.day)])].sort().reverse();
+  $('#days').innerHTML=keys.map(k=>{const n=clips.filter(c=>c.day===k).length;return '<button type="button" data-k="'+k+'" aria-pressed="'+(k===cur)+'">'+(k===today?'오늘 ':'')+dayLabel(k)+(n?'<small>'+n+'컷</small>':'')+'</button>'}).join('');
+  const max=+$('#optMax').value;
+  const list=dayClips(cur);
+  $('#frames').innerHTML=list.length?list.map((c,i)=>'<div class="frame" data-id="'+c.id+'"><video muted playsinline preload="metadata" src="'+urlOf(c)+'#t=0.1"></video><div class="meta"><span>'+(i+1)+'. '+timeLabel(c.ts)+'</span><span>'+fmtDur(c.dur)+'</span></div>'+(c.dur>max+0.5?'<div class="warn">앞 '+(max===60?'1분':max+'초')+'만 써요</div>':'')+'<div class="tools"><button class="mini" data-a="l" aria-label="앞으로">◀</button><button class="mini" data-a="r" aria-label="뒤로">▶</button><button class="mini" data-a="x">삭제</button></div></div>').join(''):'<div class="empty">아직 찍은 컷이 없어요.<br>위의 빨간 버튼을 눌러 첫 컷을 찍어 보세요.</div>';
+  const total=list.reduce((s,c)=>s+Math.min(c.dur||max,max),0);
+  $('#sum').innerHTML=list.length?'<span>'+list.length+'컷</span><span>완성 영상 약 '+fmtDur(total)+'</span>':'';
+  $('#makeBtn').disabled=!list.length;
+}
+function setStatus(t){$('#status').textContent=t}
+
+$('#days').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;cur=b.dataset.k;render()});
+$('#camIn').addEventListener('change',e=>{addFiles(e.target.files,true);e.target.value=''});
+$('#albIn').addEventListener('change',e=>{addFiles(e.target.files,false);e.target.value=''});
+$('#optMax').addEventListener('change',render);
+let pendingDel=null;
+$('#frames').addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b)return;
+  const id=b.closest('.frame').dataset.id;const list=dayClips(cur);const i=list.findIndex(c=>c.id===id);
+  if(b.dataset.a==='x'){
+    if(pendingDel!==id){pendingDel=id;b.textContent='정말?';setTimeout(()=>{if(pendingDel===id){pendingDel=null;render()}},3000);return}
+    pendingDel=null;clips=clips.filter(c=>c.id!==id);delClip(id);if(urls.has(id)){URL.revokeObjectURL(urls.get(id));urls.delete(id)}render();return;
+  }
+  const j=b.dataset.a==='l'?i-1:i+1;if(j<0||j>=list.length)return;
+  [list[i].order,list[j].order]=[list[j].order,list[i].order];saveClip(list[i]);saveClip(list[j]);render();
+});
+
+/* ---------- 페이지 안 카메라 ---------- */
+const CAM_MAX=60;
+let camStream=null,camRec=null,camChunks=[],facing='environment',camT0=0,camTick=null;
+const camMime=()=>{if(!window.MediaRecorder)return null;for(const m of['video/mp4;codecs=avc1.640028,mp4a.40.2','video/mp4;codecs=avc1,mp4a.40.2','video/mp4','video/webm;codecs=vp9,opus','video/webm'])if(MediaRecorder.isTypeSupported(m))return m;return ''};
+async function camOpen(){
+  $('#cam').classList.add('on');$('#camErr').style.display='none';
+  try{
+    if(camStream)camStream.getTracks().forEach(t=>t.stop());
+    camStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:facing,width:{ideal:1920},height:{ideal:1080},frameRate:{ideal:30}},audio:true});
+    $('#vf').srcObject=camStream;$('#vf').style.transform=facing==='user'?'scaleX(-1)':'';
+  }catch(e){$('#camErr').textContent='카메라를 켤 수 없어요. 사파리 설정에서 카메라·마이크 허용을 확인해 주세요.';$('#camErr').style.display='block'}
+}
+function camShowTime(sec){$('#camTime').textContent=fmtDur(sec)+' / 1:00';$('#ring').style.strokeDashoffset=248.2*(1-Math.min(sec,CAM_MAX)/CAM_MAX)}
+function camStart(){
+  if(!camStream)return;const m=camMime();if(m===null){$('#camErr').textContent='이 브라우저는 녹화를 지원하지 않아요.';$('#camErr').style.display='block';return}
+  camChunks=[];try{camRec=new MediaRecorder(camStream,m?{mimeType:m,videoBitsPerSecond:10e6}:undefined)}catch(e){camRec=new MediaRecorder(camStream)}
+  camRec.ondataavailable=e=>{if(e.data&&e.data.size)camChunks.push(e.data)};
+  camRec.onstop=()=>{const type=(camRec.mimeType||m||'video/mp4').split(';')[0];const f=new File([new Blob(camChunks,{type})],'clip',{type,lastModified:Date.now()});f._dur=Math.min(CAM_MAX,(Date.now()-camT0)/1000);camChunks=[];addFiles([f],true)};
+  camRec.start(1000);camT0=Date.now();$('#shutter').classList.add('live');$('#camTime').classList.add('live');$('#shutter').setAttribute('aria-label','녹화 멈춤');
+  camTick=setInterval(()=>{const s=(Date.now()-camT0)/1000;camShowTime(s);if(s>=CAM_MAX)camStop()},200);
+}
+function camStop(){
+  clearInterval(camTick);camTick=null;if(camRec&&camRec.state!=='inactive')camRec.stop();
+  $('#shutter').classList.remove('live');$('#camTime').classList.remove('live');$('#shutter').setAttribute('aria-label','녹화 시작');camShowTime(0);
+}
+function camClose(){if(camRec&&camRec.state!=='inactive')camStop();if(camStream)camStream.getTracks().forEach(t=>t.stop());camStream=null;$('#cam').classList.remove('on')}
+const canCam=!!(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia&&window.MediaRecorder);
+$('#recBtn').addEventListener('click',()=>{if(canCam)camOpen();else $('#camIn').click()});
+$('#shutter').addEventListener('click',()=>{if(camRec&&camRec.state==='recording')camStop();else camStart()});
+$('#camClose').addEventListener('click',camClose);
+$('#camFlip').addEventListener('click',()=>{if(camRec&&camRec.state==='recording')return;facing=facing==='environment'?'user':'environment';camOpen()});
+
+/* ---------- 하루 영상 만들기 (캔버스에 그리며 녹화) ---------- */
+function pickMime(){if(!window.MediaRecorder)return null;for(const m of['video/mp4;codecs=avc1.42E01E,mp4a.40.2','video/mp4','video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm'])if(MediaRecorder.isTypeSupported(m))return m;return ''}
+function waitEvt(el,ev,ms){return new Promise(res=>{const t=setTimeout(res,ms||8000);el.addEventListener(ev,()=>{clearTimeout(t);res()},{once:true})})}
+
+let busy=false;
+$('#makeBtn').addEventListener('click',async()=>{
+  if(busy)return;const list=dayClips(cur);if(!list.length)return;
+  const mime=pickMime();if(mime===null){setStatus('이 브라우저는 영상 만들기를 지원하지 않아요. 아이폰은 iOS 14.3 이상 사파리에서 열어 주세요.');return}
+  busy=true;$('#makeBtn').disabled=true;$('#result').style.display='none';
+  const max=+$('#optMax').value, cap=$('#optCap').checked, vert=$('#optRatio').value==='v';
+  const W=vert?1080:1920,H=vert?1920:1080;
+  const cv=$('#cv');cv.width=W;cv.height=H;const ctx=cv.getContext('2d');
+  let ac=null,dest=null;
+  try{ac=new (window.AudioContext||window.webkitAudioContext)();await ac.resume();dest=ac.createMediaStreamDestination()}catch(e){ac=null}
+  const vs=cv.captureStream(30);
+  const stream=new MediaStream([...vs.getVideoTracks(),...(dest?dest.stream.getAudioTracks():[])]);
+  let rec;try{rec=new MediaRecorder(stream,mime?{mimeType:mime,videoBitsPerSecond:12e6}:undefined)}catch(e){rec=new MediaRecorder(stream)}
+  const chunks=[];rec.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push(e.data)};
+  const stopped=new Promise(r=>rec.onstop=r);
+  const total=list.reduce((s,c)=>s+Math.min(c.dur||max,max),0)||1;let doneSec=0,noSound=false;
+  $('#prog').style.display='block';const bar=$('#prog i');
+  ctx.fillStyle='#000';ctx.fillRect(0,0,W,H);
+  rec.start(1000);
+  for(let i=0;i<list.length;i++){
+    const c=list[i];setStatus((i+1)+' / '+list.length+'컷 이어 붙이는 중… 화면을 켜 두세요');
+    const v=document.createElement('video');v.playsInline=true;v.preload='auto';v.src=urlOf(c);
+    await waitEvt(v,'loadeddata');
+    let src=null;if(ac){try{src=ac.createMediaElementSource(v);src.connect(dest)}catch(e){src=null}}
+    try{await v.play()}catch(e){v.muted=true;noSound=true;try{await v.play()}catch(e2){continue}}
+    const lim=Math.min(max,c.dur||max);
+    await new Promise(res=>{
+      const step=()=>{
+        if(v.ended||v.currentTime>=lim){res();return}
+        const vw=v.videoWidth||W,vh=v.videoHeight||H,s=Math.max(W/vw,H/vh),dw=vw*s,dh=vh*s;
+        ctx.fillStyle='#000';ctx.fillRect(0,0,W,H);ctx.drawImage(v,(W-dw)/2,(H-dh)/2,dw,dh);
+        if(cap){const fs=Math.round(W*0.042);ctx.font='600 '+fs+'px "IBM Plex Sans KR",sans-serif';const t=dayLabel(c.day)+'  '+timeLabel(c.ts);
+          ctx.shadowColor='rgba(0,0,0,.6)';ctx.shadowBlur=8;ctx.fillStyle='#fff';ctx.fillText(t,fs,H-fs*1.4);ctx.shadowBlur=0}
+        bar.style.width=Math.min(100,(doneSec+v.currentTime)/total*100)+'%';
+        requestAnimationFrame(step);
+      };step();
+      v.onended=()=>res();
+    });
+    v.pause();doneSec+=lim;if(src)try{src.disconnect()}catch(e){}
+    v.removeAttribute('src');v.load();
+  }
+  rec.stop();await stopped;if(ac)ac.close();
+  const type=(rec.mimeType||mime||'video/webm').split(';')[0];
+  outBlob=new Blob(chunks,{type});outName='vlog-'+cur+(type.includes('mp4')?'.mp4':'.webm');
+  $('#out').src=URL.createObjectURL(outBlob);$('#result').style.display='block';
+  bar.style.width='100%';
+  setStatus('완성했어요! '+fmtDur(doneSec)+(noSound?' (이 브라우저가 소리를 막아 일부 컷은 소리 없이 들어갔어요)':''));
+  busy=false;$('#makeBtn').disabled=false;$('#result').scrollIntoView({behavior:'smooth',block:'start'});
+});
+
+let dl=null;
+$('#saveBtn').addEventListener('click',async()=>{
+  if(!outBlob)return;
+  const file=new File([outBlob],outName,{type:outBlob.type});
+  if(navigator.canShare&&navigator.canShare({files:[file]})){try{await navigator.share({files:[file]});setStatus('공유 창에서 "비디오 저장"을 누르면 사진 앱에 들어가요.')}catch(e){if(e.name!=='AbortError')setStatus('공유가 안 돼요. 위 영상을 길게 눌러 저장해 보세요.')}return}
+  if(!dl&&!(window.claude&&claude.use)){const a=document.createElement('a');a.href=$('#out').src;a.download=outName;document.body.appendChild(a);a.click();a.remove();setStatus('다운로드했어요.');return}
+  if(dl){try{await dl.save({filename:outName,data:outBlob});setStatus('저장 창을 열었어요. 사진 앱에 넣으려면 파일 앱에서 공유 → 동영상 저장을 눌러 주세요.')}catch(e){setStatus('저장이 취소됐거나 막혔어요. 위 영상을 길게 눌러 저장해 보세요.')}return}
+  setStatus('여기서는 바로 저장이 안 돼요. 위 영상을 재생한 뒤 공유 버튼이나 길게 눌러 저장해 주세요.');
+});
+$('#closeBtn').addEventListener('click',()=>{$('#result').style.display='none'});
+
+(async()=>{
+  db=await openDB();
+  if(db){const all=await tx('readonly',st=>st.getAll());if(all)clips=all}
+  render();
+  try{if(window.claude&&claude.use){dl=await claude.use('downloads');if(!dl)$('#saveBtn').textContent='저장 방법 보기'}}catch(e){}
+})();
+render();
+}
+</script>
+</body>
+</html>
