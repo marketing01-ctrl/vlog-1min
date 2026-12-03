@@ -9,7 +9,7 @@
 <meta name="theme-color" content="#e8341c">
 <title>1분 여행 브이로그</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Gowun+Dodum&family=IBM+Plex+Sans+KR:wght@400;600;700&family=Jua&family=Do+Hyeon&family=Black+Han+Sans&family=Nanum+Pen+Script&family=Gaegu:wght@700&family=Sunflower:wght@700&family=Dongle:wght@700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Gowun+Dodum&family=IBM+Plex+Sans+KR:wght@400;600;700&family=Jua&family=Do+Hyeon&family=Black+Han+Sans&family=Nanum+Pen+Script&family=Gaegu:wght@700&family=Sunflower:wght@700&family=Dongle:wght@700&family=Bagel+Fat+One&family=Gasoek+One&family=Gamja+Flower&family=Hi+Melody&family=Poor+Story&family=Single+Day&family=Yeon+Sung&family=Cute+Font&family=East+Sea+Dokdo&family=Kirang+Haerang&family=Dokdo&family=Nanum+Brush+Script&family=Gugi&family=Song+Myung&family=Hahmlet:wght@700&family=Orbit&family=Stylish&display=swap" rel="stylesheet">
 <style>
 /*
 VOICE: 여행 중 한 손으로 쓰는 카메라 앱, 짧고 친절하게
@@ -72,10 +72,10 @@ canvas#cv{display:none}
 .sbtn{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
 .frame .vw{position:relative;cursor:pointer}
 .fontpick{display:grid;gap:8px}
-.fonts{display:flex;gap:8px;overflow-x:auto;padding:2px 2px 6px;scroll-snap-type:x mandatory}
-.fonts button{flex:none;scroll-snap-align:start;min-height:56px;padding:6px 14px;border-radius:12px;border:1.5px solid var(--line);background:#2b2b2b;color:#fff;cursor:pointer;display:grid;text-align:center;line-height:1.15}
-.fonts button b{font-size:20px;font-weight:inherit;text-shadow:0 1px 2px #000}
-.fonts button small{font:400 11px "IBM Plex Sans KR",sans-serif;opacity:.75;margin-top:3px}
+.fonts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;max-height:300px;overflow-y:auto;padding:2px}
+.fonts button{min-height:60px;padding:6px 4px;border-radius:12px;border:1.5px solid var(--line);background:#2b2b2b;color:#fff;cursor:pointer;display:grid;text-align:center;line-height:1.15}
+.fonts button b{font-size:20px;font-weight:inherit;text-shadow:0 1px 2px #000;white-space:nowrap;overflow:hidden;line-height:1.2}
+.fonts button small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font:400 11px "IBM Plex Sans KR",sans-serif;opacity:.75;margin-top:3px}
 .fonts button[aria-checked=true]{border-color:var(--red);box-shadow:0 0 0 2px var(--red)}
 .fonts button:focus-visible{outline:3px solid var(--red);outline-offset:2px}
 .frame .cap{position:absolute;left:4px;right:4px;bottom:6px;color:#fff;font-weight:700;font-size:13px;line-height:1.3;text-align:center;text-shadow:0 1px 3px #000,0 0 6px #000;word-break:keep-all}
@@ -335,12 +335,29 @@ const FONTS=[
   {k:'gaegu',n:'개구',f:'"Gaegu"',w:700,s:1.15},
   {k:'sun',n:'해바라기',f:'"Sunflower"',w:700,s:1},
   {k:'dongle',n:'동글',f:'"Dongle"',w:700,s:1.6},
-  {k:'gowun',n:'고운돋움',f:'"Gowun Dodum"',w:400,s:1}
+  {k:'gowun',n:'고운돋움',f:'"Gowun Dodum"',w:400,s:1},
+  {k:'bagel',n:'베이글',f:'"Bagel Fat One"',w:400,s:1},
+  {k:'gasoek',n:'가석',f:'"Gasoek One"',w:400,s:1},
+  {k:'gamja',n:'감자꽃',f:'"Gamja Flower"',w:400,s:1.1},
+  {k:'melody',n:'하이멜로디',f:'"Hi Melody"',w:400,s:1.2},
+  {k:'poor',n:'푸어스토리',f:'"Poor Story"',w:400,s:1.1},
+  {k:'single',n:'싱글데이',f:'"Single Day"',w:400,s:1.1},
+  {k:'cute',n:'귀여운',f:'"Cute Font"',w:400,s:1.4},
+  {k:'kirang',n:'기랑해랑',f:'"Kirang Haerang"',w:400,s:1.2},
+  {k:'eastsea',n:'동해독도',f:'"East Sea Dokdo"',w:400,s:1.5},
+  {k:'dokdo',n:'독도',f:'"Dokdo"',w:400,s:1.2},
+  {k:'brush',n:'붓글씨',f:'"Nanum Brush Script"',w:400,s:1.4},
+  {k:'yeon',n:'연성',f:'"Yeon Sung"',w:400,s:1.1},
+  {k:'stylish',n:'스타일리시',f:'"Stylish"',w:400,s:1.1},
+  {k:'gugi',n:'구기',f:'"Gugi"',w:400,s:1},
+  {k:'orbit',n:'오르빗',f:'"Orbit"',w:400,s:1},
+  {k:'song',n:'송명(명조)',f:'"Song Myung"',w:400,s:1},
+  {k:'hahmlet',n:'함렛(명조)',f:'"Hahmlet"',w:700,s:1}
 ];
 let fontKey='plex';try{fontKey=localStorage.getItem('vlogFont')||'plex'}catch(e){}
 const curFont=()=>FONTS.find(f=>f.k===fontKey)||FONTS[0];
 function renderFonts(){
-  $('#fonts').innerHTML=FONTS.map(f=>'<button type="button" role="radio" data-f="'+f.k+'" aria-checked="'+(f.k===fontKey)+'" style="font-family:'+f.f.replace(/"/g,"'")+',sans-serif;font-weight:'+f.w+'"><b style="font-size:'+Math.round(20*f.s)+'px">도착!</b><small>'+f.n+'</small></button>').join('');
+  $('#fonts').innerHTML=FONTS.map(f=>'<button type="button" role="radio" data-f="'+f.k+'" aria-checked="'+(f.k===fontKey)+'" style="font-family:'+f.f.replace(/"/g,"'")+',sans-serif;font-weight:'+f.w+'"><b style="font-size:'+Math.min(28,Math.round(18*f.s))+'px">도착!</b><small>'+f.n+'</small></button>').join('');
   const F=curFont();for(const el of document.querySelectorAll('.frame .cap')){el.style.fontFamily=F.f+',sans-serif';el.style.fontWeight=F.w;el.style.fontSize=Math.round(13*F.s)+'px'}
 }
 $('#fonts').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;fontKey=b.dataset.f;try{localStorage.setItem('vlogFont',fontKey)}catch(e2){}renderFonts()});
