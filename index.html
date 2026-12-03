@@ -34,7 +34,10 @@ h1{word-break:keep-all;font-size:32px;line-height:1.05;margin:4px 0 6px;letter-s
 .shoot{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;margin:18px 0}
 .btn{display:flex;align-items:center;justify-content:center;gap:10px;font:600 16px/1.2 inherit;font-family:inherit;border-radius:16px;min-height:52px;padding:12px 16px;cursor:pointer;border:1.5px solid var(--line);background:var(--card);color:var(--ink);text-align:center}
 .btn:focus-visible,.days button:focus-visible,.mini:focus-visible{outline:3px solid var(--red);outline-offset:2px}
-.alb{grid-column:1/-1}
+.alb{grid-column:1/-1;min-height:44px;font-weight:400;font-size:15px}
+.rec .plus{width:34px;height:34px;border-radius:50%;background:#fff;color:var(--red);display:grid;place-items:center;font:700 26px/1 sans-serif}
+.frame .res{font-size:11px;opacity:.75}
+.frame .res.low{color:#ffb4a6;opacity:1}
 .rec{grid-column:1/-1;background:var(--red);border-color:var(--red);color:#fff;min-height:96px;font-size:20px;border-radius:22px}
 .rec .dot{width:30px;height:30px;border-radius:50%;border:4px solid #fff;background:#fff;box-shadow:inset 0 0 0 4px var(--red)}
 .rec span small{display:block;font-weight:400;font-size:13px;opacity:.9}
@@ -121,8 +124,8 @@ main{padding-top:max(20px,env(safe-area-inset-top))}
 <div class="days" id="days" aria-label="날짜"></div>
 
 <div class="shoot">
-  <button class="btn rec" id="recBtn" type="button"><span class="dot" aria-hidden="true"></span><span>지금 찍기<small>1분이 되면 자동으로 멈춰요</small></span></button>
-  <label class="btn alb" for="albIn">앨범에서 추가</label>
+  <label class="btn rec" for="albIn"><span class="plus" aria-hidden="true">+</span><span>클립 넣기<small>찍은 영상을 여러 개 한 번에 골라요</small></span></label>
+  <button class="btn alb" id="recBtn" type="button">앱에서 바로 찍기</button>
 </div>
 <input type="file" id="camIn" accept="video/*" capture="environment">
 <input type="file" id="albIn" accept="video/*" multiple>
@@ -195,28 +198,57 @@ function tx(mode,fn){return new Promise(res=>{if(!db)return res(null);try{const 
 const saveClip=c=>tx('readwrite',st=>st.put(c));
 const delClip=id=>tx('readwrite',st=>st.delete(id));
 
-function getDur(blob){return new Promise(res=>{const v=document.createElement('video');v.preload='metadata';v.muted=true;v.playsInline=true;const u=URL.createObjectURL(blob);let done=false;const fin=d=>{if(done)return;done=true;URL.revokeObjectURL(u);res(isFinite(d)?d:0)};v.onloadedmetadata=()=>{if(isFinite(v.duration))fin(v.duration);else{v.currentTime=1e9;v.ontimeupdate=()=>fin(v.duration)}};v.onerror=()=>fin(0);setTimeout(()=>fin(v.duration),6000);v.src=u})}
+const getDur=async b=>(await getMeta(b)).d;
+/* 영상 파일(mp4/mov) 안의 촬영 시각 읽기 */
+async function readBox(file,pos){const b=new DataView(await file.slice(pos,pos+16).arrayBuffer());if(b.byteLength<8)return null;let size=b.getUint32(0),hdr=8;const type=String.fromCharCode(b.getUint8(4),b.getUint8(5),b.getUint8(6),b.getUint8(7));if(size===1){size=Number(b.getBigUint64(8));hdr=16}else if(size===0)size=file.size-pos;return{size,hdr,type}}
+async function shotTime(file){
+  try{
+    let pos=0,guard=0;
+    while(pos<file.size&&guard++<50){
+      const bx=await readBox(file,pos);if(!bx||bx.size<8)break;
+      if(bx.type==='moov'){
+        const buf=new Uint8Array(await file.slice(pos,pos+Math.min(bx.size,8e6)).arrayBuffer());const dv=new DataView(buf.buffer);
+        // QuickTime 촬영 시각(시간대 포함) 먼저
+        const txt=new TextDecoder('latin1').decode(buf);
+        const m=txt.match(/(20\d\d-[01]\d-[0-3]\dT[0-2]\d:[0-5]\d:[0-5]\d[+-]\d\d:?\d\d)/);
+        if(txt.includes('com.apple.quicktime.creationdate')&&m){const t=Date.parse(m[1].replace(/([+-]\d\d)(\d\d)$/,'$1:$2'));if(t>946684800000)return t}
+        const i=txt.indexOf('mvhd');
+        if(i>0){const ver=dv.getUint8(i+4);const secs=ver===1?Number(dv.getBigUint64(i+8)):dv.getUint32(i+8);const t=(secs-2082844800)*1000;if(t>946684800000&&t<Date.now()+864e5)return t}
+        return 0;
+      }
+      pos+=bx.size;
+    }
+  }catch(e){}
+  return 0;
+}
+function getMeta(blob){return new Promise(res=>{const v=document.createElement('video');v.preload='metadata';v.muted=true;v.playsInline=true;const u=URL.createObjectURL(blob);let done=false;const fin=d=>{if(done)return;done=true;URL.revokeObjectURL(u);res({d:isFinite(d)?d:0,w:v.videoWidth||0,h:v.videoHeight||0})};v.onloadedmetadata=()=>{if(isFinite(v.duration))fin(v.duration);else{v.currentTime=1e9;v.ontimeupdate=()=>fin(v.duration)}};v.onerror=()=>fin(0);setTimeout(()=>fin(v.duration),6000);v.src=u})}
 
 async function addFiles(files,fromCam){
-  const list=[...files],added=[];if(!list.length)return added;
-  setStatus('클립 저장 중…');
+  const list=[...files],added=[],days=new Set();let noTime=0;if(!list.length)return added;
+  setStatus('클립 '+list.length+'개 넣는 중…');
   for(const f of list){
-    const ts=fromCam?Date.now():(f.lastModified||Date.now());
+    let ts=f.lastModified||Date.now(),fromFile=false;
+    if(!fromCam){const t=await shotTime(f);if(t){ts=t;fromFile=true}}
     const day=fromCam?cur:dayKey(new Date(ts));
-    let dur=await getDur(f);if(!dur&&f._dur)dur=f._dur;
+    const meta=await getMeta(f);let dur=meta.d;if(!dur&&f._dur)dur=f._dur;
+    if(!fromCam&&!fromFile)noTime++;
+    days.add(day);
     const order=Math.max(0,...clips.filter(c=>c.day===day).map(c=>c.order))+1;
-    const c={id:Date.now().toString(36)+Math.random().toString(36).slice(2,7),day,ts,order,dur,blob:f,rot:f._rot||0};
+    const c={id:Date.now().toString(36)+Math.random().toString(36).slice(2,7),day,ts,order,dur,blob:f,rot:f._rot||0,w:meta.w,h:meta.h};
     clips.push(c);added.push(c);await saveClip(c);
     if(!fromCam)cur=day;
+    if(list.length>1)setStatus('클립 넣는 중… '+added.length+' / '+list.length);
   }
-  if(!fromCam)sortDay(cur,true);
-  setStatus(db?'저장했어요.':'저장했어요. (이 브라우저는 보관이 안 돼서 새로고침하면 사라져요)');
+  if(!fromCam){for(const d of days)sortDay(d,true);cur=[...days].sort().pop()||cur}
+  const lowRes=added.filter(c=>c.w&&Math.min(c.w,c.h)<1080).length;
+  setStatus((fromCam?'저장했어요.':added.length+'개 넣었어요. 찍은 시간 순서로 정리했어요.')+(noTime?' (촬영 시각을 못 읽은 '+noTime+'개는 넣은 시각으로 들어갔어요)':'')+(lowRes?' 화질이 낮게 들어온 클립이 '+lowRes+'개 있어요(빨간 표시).':'')+(db?'':' (이 브라우저는 보관이 안 돼서 새로고침하면 사라져요)'));
   render();return added;
 }
 function dayClips(k){return clips.filter(c=>c.day===k).sort((a,b)=>a.order-b.order)}
 function sortDay(k,byTime){const l=clips.filter(c=>c.day===k);if(byTime)l.sort((a,b)=>a.ts-b.ts);l.forEach((c,i)=>{c.order=i+1;saveClip(c)})}
 
 /* ---------- 화면 ---------- */
+const resLabel=c=>{const m=Math.min(c.w,c.h);return m>=2000?'4K':m>=1400?'1440p':m>=1000?'1080p':m+'p'};
 const esc=t=>String(t).replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[m]);
 const rotCss=r=>r%180?'width:99px;height:176px;transform:translate(-50%,-50%) rotate('+r+'deg)':(r?'transform:translate(-50%,-50%) rotate('+r+'deg)':'');
 function render(){
@@ -225,7 +257,7 @@ function render(){
   $('#days').innerHTML=keys.map(k=>{const n=clips.filter(c=>c.day===k).length;return '<button type="button" data-k="'+k+'" aria-pressed="'+(k===cur)+'">'+(k===today?'오늘 ':'')+dayLabel(k)+(n?'<small>'+n+'컷</small>':'')+'</button>'}).join('');
   const max=+$('#optMax').value;
   const list=dayClips(cur);
-  $('#frames').innerHTML=list.length?list.map((c,i)=>'<div class="frame" data-id="'+c.id+'"><div class="vw"><video muted playsinline preload="metadata" style="'+rotCss(c.rot)+'" src="'+urlOf(c)+'#t=0.1"></video>'+(c.text?'<div class="cap">'+esc(c.text)+'</div>':'<span class="add">+ 자막</span>')+'</div><div class="meta"><span>'+(i+1)+'. '+timeLabel(c.ts)+'</span><span>'+fmtDur(c.dur)+'</span></div>'+(c.dur>max+0.5?'<div class="warn">앞 '+(max===60?'1분':max+'초')+'만 써요</div>':'')+'<div class="tools"><button class="mini" data-a="l" aria-label="앞으로">◀</button><button class="mini" data-a="r" aria-label="뒤로">▶</button><button class="mini" data-a="o" aria-label="90도 돌리기">↻</button><button class="mini" data-a="x">삭제</button></div></div>').join(''):'<div class="empty">아직 찍은 컷이 없어요.<br>위의 빨간 버튼을 눌러 첫 컷을 찍어 보세요.</div>';
+  $('#frames').innerHTML=list.length?list.map((c,i)=>'<div class="frame" data-id="'+c.id+'"><div class="vw"><video muted playsinline preload="metadata" style="'+rotCss(c.rot)+'" src="'+urlOf(c)+'#t=0.1"></video>'+(c.text?'<div class="cap">'+esc(c.text)+'</div>':'<span class="add">+ 자막</span>')+'</div><div class="meta"><span>'+(i+1)+'. '+timeLabel(c.ts)+'</span><span>'+(c.w?' <span class="res'+(Math.min(c.w,c.h)<1080?' low':'')+'">'+resLabel(c)+'</span>':'')+' '+fmtDur(c.dur)+'</span></div>'+(c.dur>max+0.5?'<div class="warn">앞 '+(max===60?'1분':max+'초')+'만 써요</div>':'')+'<div class="tools"><button class="mini" data-a="l" aria-label="앞으로">◀</button><button class="mini" data-a="r" aria-label="뒤로">▶</button><button class="mini" data-a="o" aria-label="90도 돌리기">↻</button><button class="mini" data-a="x">삭제</button></div></div>').join(''):'<div class="empty">아직 찍은 컷이 없어요.<br>위의 빨간 버튼을 눌러 첫 컷을 찍어 보세요.</div>';
   const total=list.reduce((s,c)=>s+Math.min(c.dur||max,max),0);
   $('#sum').innerHTML=list.length?'<span>'+list.length+'컷</span><span>완성 영상 약 '+fmtDur(total)+'</span>':'';
   $('#makeBtn').disabled=!list.length;
