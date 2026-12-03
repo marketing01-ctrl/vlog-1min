@@ -5,9 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="1분 브이로그">
+<meta name="apple-mobile-web-app-title" content="젤리로그">
 <meta name="theme-color" content="#e8341c">
-<title>1분 여행 브이로그</title>
+<title>젤리로그</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/sun-typeface/SUIT@2/fonts/variable/woff2/SUIT-Variable.css">
@@ -119,7 +119,7 @@ main{padding-top:max(20px,env(safe-area-inset-top))}
 </head>
 <body>
 <main>
-<h1>1분 여행 브이로그</h1>
+<h1>젤리로그</h1>
 <p class="lead">가로로 한 컷에 최대 1분까지 찍고, 하루가 끝나면 한 편으로 이어 붙여요.</p>
 
 <div class="days" id="days" aria-label="날짜"></div>
@@ -496,7 +496,7 @@ $('#makeBtn').addEventListener('click',async()=>{
   if(ac)try{ac.close()}catch(e){}
   if(!chunks.length){setStatus('영상 파일을 만들지 못했어요. 앱을 껐다 켠 뒤 다시 해 주세요.');busy=false;$('#makeBtn').disabled=false;$('#stopBtn').hidden=true;return}
   const type=(rec.mimeType||mime||'video/webm').split(';')[0];
-  outBlob=new Blob(chunks,{type});outName='vlog-'+cur+(type.includes('mp4')?'.mp4':'.webm');
+  outBlob=new Blob(chunks,{type});outName='jellylog-'+cur+(type.includes('mp4')?'.mp4':'.webm');
   $('#out').src=URL.createObjectURL(outBlob);$('#result').style.display='block';
   bar.style.width='100%';
   setStatus((cancelled?'멈췄어요. 여기까지 만든 영상이에요. ':'완성했어요! ')+fmtDur(doneSec)+(noSound?' (소리를 읽지 못한 컷이 있어 그 컷은 소리 없이 들어갔어요)':'')+(skipped?' (재생이 안 된 컷 '+skipped+'개는 건너뛰었어요)':''));
