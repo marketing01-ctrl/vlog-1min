@@ -86,6 +86,11 @@ main{padding-top:max(20px,env(safe-area-inset-top))}
 .shutter i{display:block;width:100%;height:100%;border-radius:50%;background:var(--red);transition:all .2s}
 .shutter.live i{border-radius:10px;transform:scale(.55)}
 .shutter svg{position:absolute;inset:-5px;width:84px;height:84px;transform:rotate(-90deg)}
+.cam .clock{min-width:72px;text-align:right;font-variant-numeric:tabular-nums;font-size:15px;line-height:1.25;text-shadow:0 1px 3px #000}
+.cam .clock small{display:block;font-size:12px;font-weight:400;opacity:.85}
+.zoom{position:absolute;left:0;right:0;bottom:142px;display:flex;justify-content:center;gap:10px;pointer-events:none}
+.zoom button{pointer-events:auto;width:46px;height:46px;border-radius:50%;border:0;background:#0008;color:#fff;font:700 14px "IBM Plex Sans KR",sans-serif;cursor:pointer}
+.zoom button[aria-pressed=true]{background:#fff;color:#000}
 .cam .err{position:absolute;left:16px;right:16px;top:40%;color:#fff;text-align:center;display:none}
 @media(prefers-reduced-motion:reduce){.prog i{transition:none}}
 </style>
@@ -137,7 +142,8 @@ main{padding-top:max(20px,env(safe-area-inset-top))}
 </div>
 <div class="cam" id="cam" role="dialog" aria-label="촬영">
   <video id="vf" autoplay muted playsinline></video>
-  <div class="top"><button class="ghost" id="camClose" type="button">닫기</button><span class="time" id="camTime">0:00 / 1:00</span><span style="width:72px"></span></div>
+  <div class="top"><button class="ghost" id="camClose" type="button">닫기</button><span class="time" id="camTime">0:00 / 1:00</span><span class="clock" id="camClock"></span></div>
+  <div class="zoom" id="zoomRow"></div>
   <div class="err" id="camErr"></div>
   <div class="bar">
     <span style="width:72px"></span>
@@ -155,6 +161,7 @@ const $=s=>document.querySelector(s);
 const pad=n=>String(n).padStart(2,'0');
 const dayKey=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
 const dayLabel=k=>{const [y,m,d]=k.split('-').map(Number);const w='일월화수목금토'[new Date(y,m-1,d).getDay()];return m+'/'+d+' ('+w+')'};
+const clockLabel=ts=>{const d=new Date(ts);return pad(d.getHours())+':'+pad(d.getMinutes())+':'+pad(d.getSeconds())};
 const timeLabel=ts=>{const d=new Date(ts);const h=d.getHours();return (h<12?'오전 ':'오후 ')+((h%12)||12)+':'+pad(d.getMinutes())};
 const fmtDur=s=>{s=Math.round(s);return Math.floor(s/60)+':'+pad(s%60)};
 
@@ -181,7 +188,7 @@ async function addFiles(files,fromCam){
     const day=fromCam?cur:dayKey(new Date(ts));
     let dur=await getDur(f);if(!dur&&f._dur)dur=f._dur;
     const order=Math.max(0,...clips.filter(c=>c.day===day).map(c=>c.order))+1;
-    const c={id:Date.now().toString(36)+Math.random().toString(36).slice(2,7),day,ts,order,dur,blob:f};
+    const c={id:Date.now().toString(36)+Math.random().toString(36).slice(2,7),day,ts,order,dur,blob:f,rot:f._rot||0};
     clips.push(c);added.push(c);await saveClip(c);
     if(!fromCam)cur=day;
   }
@@ -234,41 +241,78 @@ $('#sheetForm').addEventListener('submit',e=>{e.preventDefault();const c=clips.f
 $('#capSkip').addEventListener('click',closeSheet);
 $('#sheet').addEventListener('click',e=>{if(e.target.id==='sheet')closeSheet()});
 
+/* ---------- 기울기로 찍은 방향 알아내기 ---------- */
+let grav=null,motionOn=false,clipRot=0;
+const iosMotion=typeof DeviceMotionEvent!=='undefined'&&typeof DeviceMotionEvent.requestPermission==='function';
+async function motionStart(){
+  if(motionOn)return;
+  try{if(iosMotion){const r=await DeviceMotionEvent.requestPermission();if(r!=='granted')return}
+    window.addEventListener('devicemotion',e=>{const g=e.accelerationIncludingGravity;if(g&&g.x!=null)grav={x:g.x,y:g.y}});motionOn=true}catch(e){}
+}
+function currentRot(){
+  if(!grav)return 0;
+  const sg=iosMotion?-1:1,x=grav.x*sg,y=grav.y*sg;
+  if(Math.hypot(x,y)<4)return 0;            // 폰이 거의 누워 있으면 판단 안 함
+  const dev=Math.abs(x)>Math.abs(y)?(x>0?90:270):(y>0?0:180);   // 폰이 반시계로 돈 각도
+  let page=typeof window.orientation==='number'?window.orientation:(screen.orientation?screen.orientation.angle:0);
+  const rel=((dev-page)%360+360)%360;
+  return facing==='user'?rel:(360-rel)%360;
+}
+
 /* ---------- 페이지 안 카메라 ---------- */
 const CAM_MAX=60;
 const camCanvas=document.createElement('canvas');let camDraw=0;let camStream=null,camRec=null,camChunks=[],facing='environment',camT0=0,camTick=null;
 const camMime=()=>{if(!window.MediaRecorder)return null;for(const m of['video/mp4;codecs=avc1.640028,mp4a.40.2','video/mp4;codecs=avc1,mp4a.40.2','video/mp4','video/webm;codecs=vp9,opus','video/webm'])if(MediaRecorder.isTypeSupported(m))return m;return ''};
+let hwZoom=null,digZoom=1,zoomLv=1,clockT=null;
+function vfTransform(){$('#vf').style.transform=(facing==='user'?'scaleX(-1) ':'')+(digZoom>1?'scale('+digZoom+')':'')}
+function setupZoom(){
+  const tr=camStream&&camStream.getVideoTracks()[0];let caps={};try{caps=tr.getCapabilities?tr.getCapabilities():{}}catch(e){}
+  hwZoom=caps.zoom&&caps.zoom.max>1?caps.zoom:null;
+  const lv=facing==='user'?[1,2]:[1,2,3];
+  $('#zoomRow').innerHTML=lv.map(z=>'<button type="button" data-z="'+z+'" aria-pressed="false">'+z+'x</button>').join('');
+  setZoom(1);
+}
+async function setZoom(z){
+  zoomLv=z;digZoom=1;
+  if(hwZoom){try{await camStream.getVideoTracks()[0].applyConstraints({advanced:[{zoom:Math.max(hwZoom.min,Math.min(hwZoom.max,z))}]})}catch(e){digZoom=z}}
+  else digZoom=z;
+  vfTransform();
+  for(const b of document.querySelectorAll('#zoomRow button'))b.setAttribute('aria-pressed',String(+b.dataset.z===z));
+}
+function tickClock(){const n=Date.now();$('#camClock').innerHTML=clockLabel(n)+'<small>'+dayLabel(dayKey(new Date(n)))+'</small>'}
 async function camOpen(){
+  tickClock();clearInterval(clockT);clockT=setInterval(tickClock,500);
   $('#cam').classList.add('on');$('#camErr').style.display='none';
   try{
     if(camStream)camStream.getTracks().forEach(t=>t.stop());
     camStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:facing,width:{ideal:1920},height:{ideal:1080},frameRate:{ideal:30}},audio:true});
-    $('#vf').srcObject=camStream;$('#vf').style.transform=facing==='user'?'scaleX(-1)':'';
+    $('#vf').srcObject=camStream;setupZoom();
   }catch(e){$('#camErr').textContent='카메라를 켤 수 없어요. 사파리 설정에서 카메라·마이크 허용을 확인해 주세요.';$('#camErr').style.display='block'}
 }
 function camShowTime(sec){$('#camTime').textContent=fmtDur(sec)+' / 1:00';$('#ring').style.strokeDashoffset=248.2*(1-Math.min(sec,CAM_MAX)/CAM_MAX)}
 function camStart(){
   if(!camStream)return;const m=camMime();if(m===null){$('#camErr').textContent='이 브라우저는 녹화를 지원하지 않아요.';$('#camErr').style.display='block';return}
   const vf=$('#vf'),rc=camCanvas,vw=vf.videoWidth||1080,vh=vf.videoHeight||1920;rc.width=vw;rc.height=vh;const rx=rc.getContext('2d');
-  const drawCam=()=>{rx.drawImage(vf,0,0,vw,vh);camDraw=requestAnimationFrame(drawCam)};drawCam();
+  const drawCam=()=>{if(digZoom>1){const sw=vw/digZoom,sh=vh/digZoom;rx.drawImage(vf,(vw-sw)/2,(vh-sh)/2,sw,sh,0,0,vw,vh)}else rx.drawImage(vf,0,0,vw,vh);camDraw=requestAnimationFrame(drawCam)};drawCam();
   const recStream=new MediaStream([...rc.captureStream(30).getVideoTracks(),...camStream.getAudioTracks()]);
   camChunks=[];try{camRec=new MediaRecorder(recStream,m?{mimeType:m,videoBitsPerSecond:10e6}:undefined)}catch(e){camRec=new MediaRecorder(recStream)}
   camRec.ondataavailable=e=>{if(e.data&&e.data.size)camChunks.push(e.data)};
-  camRec.onstop=()=>{const type=(camRec.mimeType||m||'video/mp4').split(';')[0];const f=new File([new Blob(camChunks,{type})],'clip',{type,lastModified:Date.now()});f._dur=Math.min(CAM_MAX,(Date.now()-camT0)/1000);camChunks=[];addFiles([f],true).then(a=>{if(a[0])openSheet(a[0].id)})};
-  camRec.start(1000);camT0=Date.now();$('#shutter').classList.add('live');$('#camTime').classList.add('live');$('#shutter').setAttribute('aria-label','녹화 멈춤');
+  camRec.onstop=()=>{const type=(camRec.mimeType||m||'video/mp4').split(';')[0];const f=new File([new Blob(camChunks,{type})],'clip',{type,lastModified:camT0});f._rot=clipRot;f._dur=Math.min(CAM_MAX,(Date.now()-camT0)/1000);camChunks=[];addFiles([f],true).then(a=>{if(a[0])openSheet(a[0].id)})};
+  clipRot=currentRot();camRec.start(1000);camT0=Date.now();$('#shutter').classList.add('live');$('#camTime').classList.add('live');$('#shutter').setAttribute('aria-label','녹화 멈춤');
   camTick=setInterval(()=>{const s=(Date.now()-camT0)/1000;camShowTime(s);if(s>=CAM_MAX)camStop()},200);
 }
 function camStop(){
   clearInterval(camTick);camTick=null;if(camRec&&camRec.state!=='inactive')camRec.stop();
   $('#shutter').classList.remove('live');$('#camTime').classList.remove('live');$('#shutter').setAttribute('aria-label','녹화 시작');camShowTime(0);
   if(camDraw){cancelAnimationFrame(camDraw);camDraw=0}
-  if(camStream)camStream.getTracks().forEach(t=>t.stop());camStream=null;$('#cam').classList.remove('on');
+  clearInterval(clockT);if(camStream)camStream.getTracks().forEach(t=>t.stop());camStream=null;$('#cam').classList.remove('on');
 }
-function camClose(){if(camRec&&camRec.state!=='inactive')camStop();if(camStream)camStream.getTracks().forEach(t=>t.stop());camStream=null;$('#cam').classList.remove('on')}
+function camClose(){clearInterval(clockT);if(camRec&&camRec.state!=='inactive')camStop();if(camStream)camStream.getTracks().forEach(t=>t.stop());camStream=null;$('#cam').classList.remove('on')}
 const canCam=!!(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia&&window.MediaRecorder);
-$('#recBtn').addEventListener('click',()=>{if(canCam)camOpen();else $('#camIn').click()});
+$('#recBtn').addEventListener('click',()=>{if(canCam){motionStart();camOpen()}else $('#camIn').click()});
 $('#shutter').addEventListener('click',()=>{if(camRec&&camRec.state==='recording')camStop();else camStart()});
 $('#camClose').addEventListener('click',camClose);
+$('#zoomRow').addEventListener('click',e=>{const b=e.target.closest('button');if(b)setZoom(+b.dataset.z)});
 $('#camFlip').addEventListener('click',()=>{if(camRec&&camRec.state==='recording')return;facing=facing==='environment'?'user':'environment';camOpen()});
 
 /* ---------- 하루 영상 만들기 (캔버스에 그리며 녹화) ---------- */
@@ -310,7 +354,7 @@ $('#makeBtn').addEventListener('click',async()=>{
           const words=c.text.split(' '),lines=[];let ln='';for(const w of words){const t=ln?ln+' '+w:w;if(ctx.measureText(t).width>W*0.86&&ln){lines.push(ln);ln=w}else ln=t}lines.push(ln);
           const y0=H*0.78-(lines.length-1)*fs*1.25;ctx.lineJoin='round';ctx.lineWidth=fs*0.16;ctx.strokeStyle='rgba(0,0,0,.55)';ctx.fillStyle='#fff';
           lines.forEach((t,k)=>{ctx.strokeText(t,W/2,y0+k*fs*1.25);ctx.fillText(t,W/2,y0+k*fs*1.25)});ctx.textAlign='start'}
-        if(cap){const fs=Math.round(W*0.042);ctx.font='600 '+fs+'px "IBM Plex Sans KR",sans-serif';const t=dayLabel(c.day)+'  '+timeLabel(c.ts);
+        if(cap){const fs=Math.round(W*0.042);ctx.font='600 '+fs+'px "IBM Plex Sans KR",sans-serif';const t=dayLabel(c.day)+'  '+clockLabel(c.ts+v.currentTime*1000);
           ctx.shadowColor='rgba(0,0,0,.6)';ctx.shadowBlur=8;ctx.fillStyle='#fff';ctx.fillText(t,fs,H-fs*1.4);ctx.shadowBlur=0}
         bar.style.width=Math.min(100,(doneSec+v.currentTime)/total*100)+'%';
         requestAnimationFrame(step);
