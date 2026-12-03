@@ -63,6 +63,16 @@ input[type=file]{position:absolute;width:1px;height:1px;opacity:0;pointer-events
 .result .row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;margin-top:10px}
 .note{font-size:13px;color:var(--sub);margin-top:22px;line-height:1.6}
 canvas#cv{display:none}
+.sheet{position:fixed;inset:0;z-index:20;background:#0008;display:none;align-items:flex-end}
+.sheet.on{display:flex}
+.sheet form{width:100%;max-width:640px;margin:0 auto;background:var(--card);border-radius:20px 20px 0 0;padding:20px 16px max(20px,env(safe-area-inset-bottom));display:grid;gap:12px}
+.sheet label{font-weight:700;font-size:18px}
+.sheet input{font:inherit;font-size:18px;padding:12px 14px;border-radius:12px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink);min-height:52px}
+.sheet input:focus-visible{outline:3px solid var(--red);outline-offset:1px}
+.sbtn{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+.frame .vw{position:relative;cursor:pointer}
+.frame .cap{position:absolute;left:4px;right:4px;bottom:6px;color:#fff;font-weight:700;font-size:13px;line-height:1.3;text-align:center;text-shadow:0 1px 3px #000,0 0 6px #000;word-break:keep-all}
+.frame .add{position:absolute;right:5px;bottom:5px;background:#000a;color:#fff;font-size:12px;padding:2px 7px;border-radius:99px}
 main{padding-top:max(20px,env(safe-area-inset-top))}
 .cam{position:fixed;inset:0;background:#000;z-index:10;display:none;flex-direction:column}
 .cam.on{display:flex}
@@ -118,6 +128,13 @@ main{padding-top:max(20px,env(safe-area-inset-top))}
   </div>
 </div>
 <canvas id="cv"></canvas>
+<div class="sheet" id="sheet" role="dialog" aria-label="자막">
+  <form id="sheetForm">
+    <label for="capIn">이 컷에 한마디</label>
+    <input id="capIn" maxlength="40" autocomplete="off" enterkeyhint="done" placeholder="예: 드디어 도착!">
+    <div class="sbtn"><button class="btn" type="button" id="capSkip">건너뛰기</button><button class="btn make" type="submit">넣기</button></div>
+  </form>
+</div>
 <div class="cam" id="cam" role="dialog" aria-label="촬영">
   <video id="vf" autoplay muted playsinline></video>
   <div class="top"><button class="ghost" id="camClose" type="button">닫기</button><span class="time" id="camTime">0:00 / 1:00</span><span style="width:72px"></span></div>
@@ -157,7 +174,7 @@ const delClip=id=>tx('readwrite',st=>st.delete(id));
 function getDur(blob){return new Promise(res=>{const v=document.createElement('video');v.preload='metadata';v.muted=true;v.playsInline=true;const u=URL.createObjectURL(blob);let done=false;const fin=d=>{if(done)return;done=true;URL.revokeObjectURL(u);res(isFinite(d)?d:0)};v.onloadedmetadata=()=>{if(isFinite(v.duration))fin(v.duration);else{v.currentTime=1e9;v.ontimeupdate=()=>fin(v.duration)}};v.onerror=()=>fin(0);setTimeout(()=>fin(v.duration),6000);v.src=u})}
 
 async function addFiles(files,fromCam){
-  const list=[...files];if(!list.length)return;
+  const list=[...files],added=[];if(!list.length)return added;
   setStatus('클립 저장 중…');
   for(const f of list){
     const ts=fromCam?Date.now():(f.lastModified||Date.now());
@@ -165,17 +182,18 @@ async function addFiles(files,fromCam){
     let dur=await getDur(f);if(!dur&&f._dur)dur=f._dur;
     const order=Math.max(0,...clips.filter(c=>c.day===day).map(c=>c.order))+1;
     const c={id:Date.now().toString(36)+Math.random().toString(36).slice(2,7),day,ts,order,dur,blob:f};
-    clips.push(c);await saveClip(c);
+    clips.push(c);added.push(c);await saveClip(c);
     if(!fromCam)cur=day;
   }
   if(!fromCam)sortDay(cur,true);
   setStatus(db?'저장했어요.':'저장했어요. (이 브라우저는 보관이 안 돼서 새로고침하면 사라져요)');
-  render();
+  render();return added;
 }
 function dayClips(k){return clips.filter(c=>c.day===k).sort((a,b)=>a.order-b.order)}
 function sortDay(k,byTime){const l=clips.filter(c=>c.day===k);if(byTime)l.sort((a,b)=>a.ts-b.ts);l.forEach((c,i)=>{c.order=i+1;saveClip(c)})}
 
 /* ---------- 화면 ---------- */
+const esc=t=>String(t).replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[m]);
 const rotCss=r=>r?'transform:rotate('+r+'deg)'+(r%180?' scale(1.34)':''):'';
 function render(){
   const today=dayKey(new Date());
@@ -183,7 +201,7 @@ function render(){
   $('#days').innerHTML=keys.map(k=>{const n=clips.filter(c=>c.day===k).length;return '<button type="button" data-k="'+k+'" aria-pressed="'+(k===cur)+'">'+(k===today?'오늘 ':'')+dayLabel(k)+(n?'<small>'+n+'컷</small>':'')+'</button>'}).join('');
   const max=+$('#optMax').value;
   const list=dayClips(cur);
-  $('#frames').innerHTML=list.length?list.map((c,i)=>'<div class="frame" data-id="'+c.id+'"><div class="vw"><video muted playsinline preload="metadata" style="'+rotCss(c.rot)+'" src="'+urlOf(c)+'#t=0.1"></video></div><div class="meta"><span>'+(i+1)+'. '+timeLabel(c.ts)+'</span><span>'+fmtDur(c.dur)+'</span></div>'+(c.dur>max+0.5?'<div class="warn">앞 '+(max===60?'1분':max+'초')+'만 써요</div>':'')+'<div class="tools"><button class="mini" data-a="l" aria-label="앞으로">◀</button><button class="mini" data-a="r" aria-label="뒤로">▶</button><button class="mini" data-a="o" aria-label="90도 돌리기">↻</button><button class="mini" data-a="x">삭제</button></div></div>').join(''):'<div class="empty">아직 찍은 컷이 없어요.<br>위의 빨간 버튼을 눌러 첫 컷을 찍어 보세요.</div>';
+  $('#frames').innerHTML=list.length?list.map((c,i)=>'<div class="frame" data-id="'+c.id+'"><div class="vw"><video muted playsinline preload="metadata" style="'+rotCss(c.rot)+'" src="'+urlOf(c)+'#t=0.1"></video>'+(c.text?'<div class="cap">'+esc(c.text)+'</div>':'<span class="add">+ 자막</span>')+'</div><div class="meta"><span>'+(i+1)+'. '+timeLabel(c.ts)+'</span><span>'+fmtDur(c.dur)+'</span></div>'+(c.dur>max+0.5?'<div class="warn">앞 '+(max===60?'1분':max+'초')+'만 써요</div>':'')+'<div class="tools"><button class="mini" data-a="l" aria-label="앞으로">◀</button><button class="mini" data-a="r" aria-label="뒤로">▶</button><button class="mini" data-a="o" aria-label="90도 돌리기">↻</button><button class="mini" data-a="x">삭제</button></div></div>').join(''):'<div class="empty">아직 찍은 컷이 없어요.<br>위의 빨간 버튼을 눌러 첫 컷을 찍어 보세요.</div>';
   const total=list.reduce((s,c)=>s+Math.min(c.dur||max,max),0);
   $('#sum').innerHTML=list.length?'<span>'+list.length+'컷</span><span>완성 영상 약 '+fmtDur(total)+'</span>':'';
   $('#makeBtn').disabled=!list.length;
@@ -196,6 +214,7 @@ $('#albIn').addEventListener('change',e=>{addFiles(e.target.files,false);e.targe
 $('#optMax').addEventListener('change',render);
 let pendingDel=null;
 $('#frames').addEventListener('click',e=>{
+  const vw=e.target.closest('.vw');if(vw){openSheet(vw.closest('.frame').dataset.id);return}
   const b=e.target.closest('button');if(!b)return;
   const id=b.closest('.frame').dataset.id;const list=dayClips(cur);const i=list.findIndex(c=>c.id===id);
   if(b.dataset.a==='o'){const c=list[i];c.rot=((c.rot||0)+90)%360;saveClip(c);render();return}
@@ -206,6 +225,14 @@ $('#frames').addEventListener('click',e=>{
   const j=b.dataset.a==='l'?i-1:i+1;if(j<0||j>=list.length)return;
   [list[i].order,list[j].order]=[list[j].order,list[i].order];saveClip(list[i]);saveClip(list[j]);render();
 });
+
+/* ---------- 자막 ---------- */
+let sheetId=null;
+function openSheet(id){const c=clips.find(x=>x.id===id);if(!c)return;sheetId=id;$('#capIn').value=c.text||'';$('#sheet').classList.add('on');setTimeout(()=>$('#capIn').focus(),50)}
+function closeSheet(){$('#sheet').classList.remove('on');$('#capIn').blur();sheetId=null}
+$('#sheetForm').addEventListener('submit',e=>{e.preventDefault();const c=clips.find(x=>x.id===sheetId);if(c){c.text=$('#capIn').value.trim();saveClip(c);render()}closeSheet()});
+$('#capSkip').addEventListener('click',closeSheet);
+$('#sheet').addEventListener('click',e=>{if(e.target.id==='sheet')closeSheet()});
 
 /* ---------- 페이지 안 카메라 ---------- */
 const CAM_MAX=60;
@@ -227,7 +254,7 @@ function camStart(){
   const recStream=new MediaStream([...rc.captureStream(30).getVideoTracks(),...camStream.getAudioTracks()]);
   camChunks=[];try{camRec=new MediaRecorder(recStream,m?{mimeType:m,videoBitsPerSecond:10e6}:undefined)}catch(e){camRec=new MediaRecorder(recStream)}
   camRec.ondataavailable=e=>{if(e.data&&e.data.size)camChunks.push(e.data)};
-  camRec.onstop=()=>{const type=(camRec.mimeType||m||'video/mp4').split(';')[0];const f=new File([new Blob(camChunks,{type})],'clip',{type,lastModified:Date.now()});f._dur=Math.min(CAM_MAX,(Date.now()-camT0)/1000);camChunks=[];addFiles([f],true)};
+  camRec.onstop=()=>{const type=(camRec.mimeType||m||'video/mp4').split(';')[0];const f=new File([new Blob(camChunks,{type})],'clip',{type,lastModified:Date.now()});f._dur=Math.min(CAM_MAX,(Date.now()-camT0)/1000);camChunks=[];addFiles([f],true).then(a=>{if(a[0])openSheet(a[0].id)})};
   camRec.start(1000);camT0=Date.now();$('#shutter').classList.add('live');$('#camTime').classList.add('live');$('#shutter').setAttribute('aria-label','녹화 멈춤');
   camTick=setInterval(()=>{const s=(Date.now()-camT0)/1000;camShowTime(s);if(s>=CAM_MAX)camStop()},200);
 }
@@ -279,6 +306,10 @@ $('#makeBtn').addEventListener('click',async()=>{
         if(v.ended||v.currentTime>=lim){res();return}
         const rot=c.rot||0,vw=v.videoWidth||W,vh=v.videoHeight||H,rw=rot%180?vh:vw,rh=rot%180?vw:vh,s=Math.max(W/rw,H/rh),dw=vw*s,dh=vh*s;
         ctx.fillStyle='#000';ctx.fillRect(0,0,W,H);ctx.save();ctx.translate(W/2,H/2);ctx.rotate(rot*Math.PI/180);ctx.drawImage(v,-dw/2,-dh/2,dw,dh);ctx.restore();
+        if(c.text){const fs=Math.round(Math.min(W,H)*0.065);ctx.font='700 '+fs+'px "IBM Plex Sans KR",sans-serif';ctx.textAlign='center';
+          const words=c.text.split(' '),lines=[];let ln='';for(const w of words){const t=ln?ln+' '+w:w;if(ctx.measureText(t).width>W*0.86&&ln){lines.push(ln);ln=w}else ln=t}lines.push(ln);
+          const y0=H*0.78-(lines.length-1)*fs*1.25;ctx.lineJoin='round';ctx.lineWidth=fs*0.16;ctx.strokeStyle='rgba(0,0,0,.55)';ctx.fillStyle='#fff';
+          lines.forEach((t,k)=>{ctx.strokeText(t,W/2,y0+k*fs*1.25);ctx.fillText(t,W/2,y0+k*fs*1.25)});ctx.textAlign='start'}
         if(cap){const fs=Math.round(W*0.042);ctx.font='600 '+fs+'px "IBM Plex Sans KR",sans-serif';const t=dayLabel(c.day)+'  '+timeLabel(c.ts);
           ctx.shadowColor='rgba(0,0,0,.6)';ctx.shadowBlur=8;ctx.fillStyle='#fff';ctx.fillText(t,fs,H-fs*1.4);ctx.shadowBlur=0}
         bar.style.width=Math.min(100,(doneSec+v.currentTime)/total*100)+'%';
