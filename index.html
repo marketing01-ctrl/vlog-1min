@@ -37,12 +37,12 @@ h1{word-break:keep-all;font-size:32px;line-height:1.05;margin:4px 0 6px;letter-s
 .rec .dot{width:30px;height:30px;border-radius:50%;border:4px solid #fff;background:#fff;box-shadow:inset 0 0 0 4px var(--red)}
 .rec span small{display:block;font-weight:400;font-size:13px;opacity:.9}
 input[type=file]{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
-.strip{background:var(--film);border-radius:14px;padding:22px 12px;position:relative;min-height:170px}
+.strip{background:var(--film);border-radius:14px;padding:22px 12px;position:relative;min-height:150px}
 .strip::before,.strip::after{content:"";position:absolute;left:10px;right:10px;height:8px;background:repeating-linear-gradient(90deg,#fbfaf7 0 10px,transparent 10px 22px);opacity:.85;border-radius:2px}
 .strip::before{top:7px}.strip::after{bottom:7px}
 .frames{display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x mandatory;padding:4px 2px}
-.frame{flex:none;width:132px;scroll-snap-align:start;color:#eee;font-size:13px}
-.frame .vw{width:132px;height:176px;overflow:hidden;border-radius:6px}.frame video{width:132px;height:176px;object-fit:cover;border-radius:6px;background:#2a2a2a;display:block}
+.frame{flex:none;width:176px;scroll-snap-align:start;color:#eee;font-size:13px}
+.frame .vw{width:176px;height:99px;overflow:hidden;border-radius:6px;background:#2a2a2a}.frame video{position:absolute;left:50%;top:50%;width:176px;height:99px;object-fit:cover;display:block;transform:translate(-50%,-50%)}
 .frame .meta{display:flex;justify-content:space-between;margin-top:6px;white-space:nowrap}
 .frame .warn{color:#ffb4a6;font-size:12px}
 .tools{display:flex;gap:4px;margin-top:4px}
@@ -91,6 +91,7 @@ main{padding-top:max(20px,env(safe-area-inset-top))}
 .zoom{position:absolute;left:0;right:0;bottom:142px;display:flex;justify-content:center;gap:10px;pointer-events:none}
 .zoom button{pointer-events:auto;width:46px;height:46px;border-radius:50%;border:0;background:#0008;color:#fff;font:700 14px "IBM Plex Sans KR",sans-serif;cursor:pointer}
 .zoom button[aria-pressed=true]{background:#fff;color:#000}
+.hint{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:#000a;color:#fff;padding:10px 16px;border-radius:12px;font:600 15px "IBM Plex Sans KR",sans-serif;display:none;white-space:nowrap;pointer-events:none}
 .cam .err{position:absolute;left:16px;right:16px;top:40%;color:#fff;text-align:center;display:none}
 @media(prefers-reduced-motion:reduce){.prog i{transition:none}}
 </style>
@@ -98,7 +99,7 @@ main{padding-top:max(20px,env(safe-area-inset-top))}
 <body>
 <main>
 <h1>1분 여행 브이로그</h1>
-<p class="lead">한 컷에 최대 1분까지 찍고, 하루가 끝나면 한 편으로 이어 붙여요.</p>
+<p class="lead">가로로 한 컷에 최대 1분까지 찍고, 하루가 끝나면 한 편으로 이어 붙여요.</p>
 
 <div class="days" id="days" aria-label="날짜"></div>
 
@@ -116,9 +117,6 @@ main{padding-top:max(20px,env(safe-area-inset-top))}
   <label>컷마다 날짜·시간 자막 <input type="checkbox" id="optCap" checked></label>
   <label>컷당 최대 길이
     <select id="optMax"><option value="10">10초</option><option value="30">30초</option><option value="60" selected>1분</option></select>
-  </label>
-  <label>화면 비율
-    <select id="optRatio"><option value="v">세로 9:16</option><option value="h">가로 16:9</option></select>
   </label>
 </div>
 <button class="btn make" id="makeBtn" type="button">이날 영상 만들기</button>
@@ -144,6 +142,7 @@ main{padding-top:max(20px,env(safe-area-inset-top))}
   <video id="vf" autoplay muted playsinline></video>
   <div class="top"><button class="ghost" id="camClose" type="button">닫기</button><span class="time" id="camTime">0:00 / 1:00</span><span class="clock" id="camClock"></span></div>
   <div class="zoom" id="zoomRow"></div>
+  <div class="hint" id="camHint">폰을 눕혀서 가로로 찍어 주세요</div>
   <div class="err" id="camErr"></div>
   <div class="bar">
     <span style="width:72px"></span>
@@ -201,7 +200,7 @@ function sortDay(k,byTime){const l=clips.filter(c=>c.day===k);if(byTime)l.sort((
 
 /* ---------- 화면 ---------- */
 const esc=t=>String(t).replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[m]);
-const rotCss=r=>r?'transform:rotate('+r+'deg)'+(r%180?' scale(1.34)':''):'';
+const rotCss=r=>r%180?'width:99px;height:176px;transform:translate(-50%,-50%) rotate('+r+'deg)':(r?'transform:translate(-50%,-50%) rotate('+r+'deg)':'');
 function render(){
   const today=dayKey(new Date());
   const keys=[...new Set([today,cur,...clips.map(c=>c.day)])].sort().reverse();
@@ -279,7 +278,7 @@ async function setZoom(z){
   vfTransform();
   for(const b of document.querySelectorAll('#zoomRow button'))b.setAttribute('aria-pressed',String(+b.dataset.z===z));
 }
-function tickClock(){const n=Date.now();$('#camClock').innerHTML=clockLabel(n)+'<small>'+dayLabel(dayKey(new Date(n)))+'</small>'}
+function tickClock(){const n=Date.now();let up=false;if(grav){const sg=iosMotion?-1:1;up=Math.abs(grav.y*sg)>Math.abs(grav.x*sg)&&Math.hypot(grav.x,grav.y)>4}$('#camHint').style.display=up&&!(camRec&&camRec.state==='recording')?'block':'none';$('#camClock').innerHTML=clockLabel(n)+'<small>'+dayLabel(dayKey(new Date(n)))+'</small>'}
 async function camOpen(){
   tickClock();clearInterval(clockT);clockT=setInterval(tickClock,500);
   $('#cam').classList.add('on');$('#camErr').style.display='none';
@@ -324,8 +323,8 @@ $('#makeBtn').addEventListener('click',async()=>{
   if(busy)return;const list=dayClips(cur);if(!list.length)return;
   const mime=pickMime();if(mime===null){setStatus('이 브라우저는 영상 만들기를 지원하지 않아요. 아이폰은 iOS 14.3 이상 사파리에서 열어 주세요.');return}
   busy=true;$('#makeBtn').disabled=true;$('#result').style.display='none';
-  const max=+$('#optMax').value, cap=$('#optCap').checked, vert=$('#optRatio').value==='v';
-  const W=vert?1080:1920,H=vert?1920:1080;
+  const max=+$('#optMax').value, cap=$('#optCap').checked;
+  const W=1920,H=1080;
   const cv=$('#cv');cv.width=W;cv.height=H;const ctx=cv.getContext('2d');
   let ac=null,dest=null;
   try{ac=new (window.AudioContext||window.webkitAudioContext)();await ac.resume();dest=ac.createMediaStreamDestination()}catch(e){ac=null}
@@ -354,7 +353,7 @@ $('#makeBtn').addEventListener('click',async()=>{
           const words=c.text.split(' '),lines=[];let ln='';for(const w of words){const t=ln?ln+' '+w:w;if(ctx.measureText(t).width>W*0.86&&ln){lines.push(ln);ln=w}else ln=t}lines.push(ln);
           const y0=H*0.78-(lines.length-1)*fs*1.25;ctx.lineJoin='round';ctx.lineWidth=fs*0.16;ctx.strokeStyle='rgba(0,0,0,.55)';ctx.fillStyle='#fff';
           lines.forEach((t,k)=>{ctx.strokeText(t,W/2,y0+k*fs*1.25);ctx.fillText(t,W/2,y0+k*fs*1.25)});ctx.textAlign='start'}
-        if(cap){const fs=Math.round(W*0.042);ctx.font='600 '+fs+'px "IBM Plex Sans KR",sans-serif';const t=dayLabel(c.day)+'  '+clockLabel(c.ts+v.currentTime*1000);
+        if(cap){const fs=Math.round(H*0.042);ctx.font='600 '+fs+'px "IBM Plex Sans KR",sans-serif';const t=dayLabel(c.day)+'  '+clockLabel(c.ts+v.currentTime*1000);
           ctx.shadowColor='rgba(0,0,0,.6)';ctx.shadowBlur=8;ctx.fillStyle='#fff';ctx.fillText(t,fs,H-fs*1.4);ctx.shadowBlur=0}
         bar.style.width=Math.min(100,(doneSec+v.currentTime)/total*100)+'%';
         requestAnimationFrame(step);
