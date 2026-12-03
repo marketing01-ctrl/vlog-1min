@@ -42,11 +42,11 @@ input[type=file]{position:absolute;width:1px;height:1px;opacity:0;pointer-events
 .strip::before{top:7px}.strip::after{bottom:7px}
 .frames{display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x mandatory;padding:4px 2px}
 .frame{flex:none;width:132px;scroll-snap-align:start;color:#eee;font-size:13px}
-.frame video{width:132px;height:176px;object-fit:cover;border-radius:6px;background:#2a2a2a;display:block}
+.frame .vw{width:132px;height:176px;overflow:hidden;border-radius:6px}.frame video{width:132px;height:176px;object-fit:cover;border-radius:6px;background:#2a2a2a;display:block}
 .frame .meta{display:flex;justify-content:space-between;margin-top:6px;white-space:nowrap}
 .frame .warn{color:#ffb4a6;font-size:12px}
 .tools{display:flex;gap:4px;margin-top:4px}
-.mini{flex:1;min-height:36px;border-radius:8px;border:0;background:#2e2e2e;color:#eee;font:inherit;font-size:13px;cursor:pointer}
+.mini{flex:1;padding:0;min-height:36px;border-radius:8px;border:0;background:#2e2e2e;color:#eee;font:inherit;font-size:13px;cursor:pointer}
 .empty{color:#bbb;text-align:center;padding:40px 10px;font-size:15px}
 .sum{display:flex;justify-content:space-between;color:var(--sub);font-size:14px;margin:10px 2px 18px}
 .opts{display:grid;gap:10px;background:var(--card);border:1.5px solid var(--line);border-radius:16px;padding:14px 16px;margin-bottom:12px}
@@ -176,13 +176,14 @@ function dayClips(k){return clips.filter(c=>c.day===k).sort((a,b)=>a.order-b.ord
 function sortDay(k,byTime){const l=clips.filter(c=>c.day===k);if(byTime)l.sort((a,b)=>a.ts-b.ts);l.forEach((c,i)=>{c.order=i+1;saveClip(c)})}
 
 /* ---------- 화면 ---------- */
+const rotCss=r=>r?'transform:rotate('+r+'deg)'+(r%180?' scale(1.34)':''):'';
 function render(){
   const today=dayKey(new Date());
   const keys=[...new Set([today,cur,...clips.map(c=>c.day)])].sort().reverse();
   $('#days').innerHTML=keys.map(k=>{const n=clips.filter(c=>c.day===k).length;return '<button type="button" data-k="'+k+'" aria-pressed="'+(k===cur)+'">'+(k===today?'오늘 ':'')+dayLabel(k)+(n?'<small>'+n+'컷</small>':'')+'</button>'}).join('');
   const max=+$('#optMax').value;
   const list=dayClips(cur);
-  $('#frames').innerHTML=list.length?list.map((c,i)=>'<div class="frame" data-id="'+c.id+'"><video muted playsinline preload="metadata" src="'+urlOf(c)+'#t=0.1"></video><div class="meta"><span>'+(i+1)+'. '+timeLabel(c.ts)+'</span><span>'+fmtDur(c.dur)+'</span></div>'+(c.dur>max+0.5?'<div class="warn">앞 '+(max===60?'1분':max+'초')+'만 써요</div>':'')+'<div class="tools"><button class="mini" data-a="l" aria-label="앞으로">◀</button><button class="mini" data-a="r" aria-label="뒤로">▶</button><button class="mini" data-a="x">삭제</button></div></div>').join(''):'<div class="empty">아직 찍은 컷이 없어요.<br>위의 빨간 버튼을 눌러 첫 컷을 찍어 보세요.</div>';
+  $('#frames').innerHTML=list.length?list.map((c,i)=>'<div class="frame" data-id="'+c.id+'"><div class="vw"><video muted playsinline preload="metadata" style="'+rotCss(c.rot)+'" src="'+urlOf(c)+'#t=0.1"></video></div><div class="meta"><span>'+(i+1)+'. '+timeLabel(c.ts)+'</span><span>'+fmtDur(c.dur)+'</span></div>'+(c.dur>max+0.5?'<div class="warn">앞 '+(max===60?'1분':max+'초')+'만 써요</div>':'')+'<div class="tools"><button class="mini" data-a="l" aria-label="앞으로">◀</button><button class="mini" data-a="r" aria-label="뒤로">▶</button><button class="mini" data-a="o" aria-label="90도 돌리기">↻</button><button class="mini" data-a="x">삭제</button></div></div>').join(''):'<div class="empty">아직 찍은 컷이 없어요.<br>위의 빨간 버튼을 눌러 첫 컷을 찍어 보세요.</div>';
   const total=list.reduce((s,c)=>s+Math.min(c.dur||max,max),0);
   $('#sum').innerHTML=list.length?'<span>'+list.length+'컷</span><span>완성 영상 약 '+fmtDur(total)+'</span>':'';
   $('#makeBtn').disabled=!list.length;
@@ -197,6 +198,7 @@ let pendingDel=null;
 $('#frames').addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;
   const id=b.closest('.frame').dataset.id;const list=dayClips(cur);const i=list.findIndex(c=>c.id===id);
+  if(b.dataset.a==='o'){const c=list[i];c.rot=((c.rot||0)+90)%360;saveClip(c);render();return}
   if(b.dataset.a==='x'){
     if(pendingDel!==id){pendingDel=id;b.textContent='정말?';setTimeout(()=>{if(pendingDel===id){pendingDel=null;render()}},3000);return}
     pendingDel=null;clips=clips.filter(c=>c.id!==id);delClip(id);if(urls.has(id)){URL.revokeObjectURL(urls.get(id));urls.delete(id)}render();return;
@@ -207,7 +209,7 @@ $('#frames').addEventListener('click',e=>{
 
 /* ---------- 페이지 안 카메라 ---------- */
 const CAM_MAX=60;
-let camStream=null,camRec=null,camChunks=[],facing='environment',camT0=0,camTick=null;
+const camCanvas=document.createElement('canvas');let camDraw=0;let camStream=null,camRec=null,camChunks=[],facing='environment',camT0=0,camTick=null;
 const camMime=()=>{if(!window.MediaRecorder)return null;for(const m of['video/mp4;codecs=avc1.640028,mp4a.40.2','video/mp4;codecs=avc1,mp4a.40.2','video/mp4','video/webm;codecs=vp9,opus','video/webm'])if(MediaRecorder.isTypeSupported(m))return m;return ''};
 async function camOpen(){
   $('#cam').classList.add('on');$('#camErr').style.display='none';
@@ -220,7 +222,10 @@ async function camOpen(){
 function camShowTime(sec){$('#camTime').textContent=fmtDur(sec)+' / 1:00';$('#ring').style.strokeDashoffset=248.2*(1-Math.min(sec,CAM_MAX)/CAM_MAX)}
 function camStart(){
   if(!camStream)return;const m=camMime();if(m===null){$('#camErr').textContent='이 브라우저는 녹화를 지원하지 않아요.';$('#camErr').style.display='block';return}
-  camChunks=[];try{camRec=new MediaRecorder(camStream,m?{mimeType:m,videoBitsPerSecond:10e6}:undefined)}catch(e){camRec=new MediaRecorder(camStream)}
+  const vf=$('#vf'),rc=camCanvas,vw=vf.videoWidth||1080,vh=vf.videoHeight||1920;rc.width=vw;rc.height=vh;const rx=rc.getContext('2d');
+  const drawCam=()=>{rx.drawImage(vf,0,0,vw,vh);camDraw=requestAnimationFrame(drawCam)};drawCam();
+  const recStream=new MediaStream([...rc.captureStream(30).getVideoTracks(),...camStream.getAudioTracks()]);
+  camChunks=[];try{camRec=new MediaRecorder(recStream,m?{mimeType:m,videoBitsPerSecond:10e6}:undefined)}catch(e){camRec=new MediaRecorder(recStream)}
   camRec.ondataavailable=e=>{if(e.data&&e.data.size)camChunks.push(e.data)};
   camRec.onstop=()=>{const type=(camRec.mimeType||m||'video/mp4').split(';')[0];const f=new File([new Blob(camChunks,{type})],'clip',{type,lastModified:Date.now()});f._dur=Math.min(CAM_MAX,(Date.now()-camT0)/1000);camChunks=[];addFiles([f],true)};
   camRec.start(1000);camT0=Date.now();$('#shutter').classList.add('live');$('#camTime').classList.add('live');$('#shutter').setAttribute('aria-label','녹화 멈춤');
@@ -229,6 +234,8 @@ function camStart(){
 function camStop(){
   clearInterval(camTick);camTick=null;if(camRec&&camRec.state!=='inactive')camRec.stop();
   $('#shutter').classList.remove('live');$('#camTime').classList.remove('live');$('#shutter').setAttribute('aria-label','녹화 시작');camShowTime(0);
+  if(camDraw){cancelAnimationFrame(camDraw);camDraw=0}
+  if(camStream)camStream.getTracks().forEach(t=>t.stop());camStream=null;$('#cam').classList.remove('on');
 }
 function camClose(){if(camRec&&camRec.state!=='inactive')camStop();if(camStream)camStream.getTracks().forEach(t=>t.stop());camStream=null;$('#cam').classList.remove('on')}
 const canCam=!!(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia&&window.MediaRecorder);
@@ -270,8 +277,8 @@ $('#makeBtn').addEventListener('click',async()=>{
     await new Promise(res=>{
       const step=()=>{
         if(v.ended||v.currentTime>=lim){res();return}
-        const vw=v.videoWidth||W,vh=v.videoHeight||H,s=Math.max(W/vw,H/vh),dw=vw*s,dh=vh*s;
-        ctx.fillStyle='#000';ctx.fillRect(0,0,W,H);ctx.drawImage(v,(W-dw)/2,(H-dh)/2,dw,dh);
+        const rot=c.rot||0,vw=v.videoWidth||W,vh=v.videoHeight||H,rw=rot%180?vh:vw,rh=rot%180?vw:vh,s=Math.max(W/rw,H/rh),dw=vw*s,dh=vh*s;
+        ctx.fillStyle='#000';ctx.fillRect(0,0,W,H);ctx.save();ctx.translate(W/2,H/2);ctx.rotate(rot*Math.PI/180);ctx.drawImage(v,-dw/2,-dh/2,dw,dh);ctx.restore();
         if(cap){const fs=Math.round(W*0.042);ctx.font='600 '+fs+'px "IBM Plex Sans KR",sans-serif';const t=dayLabel(c.day)+'  '+timeLabel(c.ts);
           ctx.shadowColor='rgba(0,0,0,.6)';ctx.shadowBlur=8;ctx.fillStyle='#fff';ctx.fillText(t,fs,H-fs*1.4);ctx.shadowBlur=0}
         bar.style.width=Math.min(100,(doneSec+v.currentTime)/total*100)+'%';
