@@ -9,7 +9,9 @@
 <meta name="theme-color" content="#e8341c">
 <title>1분 여행 브이로그</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Gowun+Dodum&family=IBM+Plex+Sans+KR:wght@400;600;700&family=Jua&family=Do+Hyeon&family=Black+Han+Sans&family=Nanum+Pen+Script&family=Gaegu:wght@700&family=Sunflower:wght@700&family=Dongle:wght@700&family=Bagel+Fat+One&family=Gasoek+One&family=Gamja+Flower&family=Hi+Melody&family=Poor+Story&family=Single+Day&family=Yeon+Sung&family=Cute+Font&family=East+Sea+Dokdo&family=Kirang+Haerang&family=Dokdo&family=Nanum+Brush+Script&family=Gugi&family=Song+Myung&family=Hahmlet:wght@700&family=Orbit&family=Stylish&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/sun-typeface/SUIT@2/fonts/variable/woff2/SUIT-Variable.css">
+<link href="https://fonts.googleapis.com/css2?family=Gowun+Dodum&family=IBM+Plex+Sans+KR:wght@300;400;600;700&family=Noto+Sans+KR:wght@300;400&family=Noto+Serif+KR:wght@300;400&family=Gothic+A1:wght@300&family=Nanum+Gothic&family=Nanum+Myeongjo&family=Gowun+Batang&family=Diphylleia&family=Jua&family=Do+Hyeon&family=Black+Han+Sans&family=Nanum+Pen+Script&family=Gaegu:wght@700&family=Sunflower:wght@700&family=Dongle:wght@700&family=Bagel+Fat+One&family=Gasoek+One&family=Gamja+Flower&family=Hi+Melody&family=Poor+Story&family=Single+Day&family=Yeon+Sung&family=Cute+Font&family=East+Sea+Dokdo&family=Kirang+Haerang&family=Dokdo&family=Nanum+Brush+Script&family=Gugi&family=Song+Myung&family=Hahmlet:wght@300;700&family=Orbit&family=Stylish&display=swap" rel="stylesheet">
 <style>
 /*
 VOICE: 여행 중 한 손으로 쓰는 카메라 앱, 짧고 친절하게
@@ -327,6 +329,18 @@ function pickMime(){if(!window.MediaRecorder)return null;for(const m of['video/m
 function waitEvt(el,ev,ms){return new Promise(res=>{const t=setTimeout(res,ms||8000);el.addEventListener(ev,()=>{clearTimeout(t);res()},{once:true})})}
 
 const FONTS=[
+  {k:'pre3',n:'프리텐다드 얇게',f:'"Pretendard Variable"',w:300,s:1},
+  {k:'pre4',n:'프리텐다드',f:'"Pretendard Variable"',w:450,s:1},
+  {k:'suit3',n:'수트 얇게',f:'"SUIT Variable"',w:300,s:1},
+  {k:'noto3',n:'노토산스 얇게',f:'"Noto Sans KR"',w:300,s:1},
+  {k:'gothica1',n:'고딕A1 얇게',f:'"Gothic A1"',w:300,s:1},
+  {k:'plex3',n:'플렉스 얇게',f:'"IBM Plex Sans KR"',w:300,s:1},
+  {k:'nanumg',n:'나눔고딕',f:'"Nanum Gothic"',w:400,s:1},
+  {k:'serif3',n:'노토명조 얇게',f:'"Noto Serif KR"',w:300,s:1},
+  {k:'nanumm',n:'나눔명조',f:'"Nanum Myeongjo"',w:400,s:1},
+  {k:'gbatang',n:'고운바탕',f:'"Gowun Batang"',w:400,s:1},
+  {k:'hahm3',n:'함렛 얇게',f:'"Hahmlet"',w:300,s:1},
+  {k:'diph',n:'디필레이아',f:'"Diphylleia"',w:400,s:1},
   {k:'plex',n:'기본',f:'"IBM Plex Sans KR"',w:700,s:1},
   {k:'jua',n:'주아',f:'"Jua"',w:400,s:1.05},
   {k:'dohyeon',n:'도현',f:'"Do Hyeon"',w:400,s:1.1},
@@ -400,8 +414,8 @@ $('#makeBtn').addEventListener('click',async()=>{
         ctx.fillStyle='#000';ctx.fillRect(0,0,W,H);ctx.save();ctx.translate(W/2,H/2);ctx.rotate(rot*Math.PI/180);ctx.drawImage(v,-dw/2,-dh/2,dw,dh);ctx.restore();
         if(c.text){const fs=Math.round(Math.min(W,H)*0.065*F.s);ctx.font=F.w+' '+fs+'px '+F.f+',sans-serif';ctx.textAlign='center';
           const words=c.text.split(' '),lines=[];let ln='';for(const w of words){const t=ln?ln+' '+w:w;if(ctx.measureText(t).width>W*0.86&&ln){lines.push(ln);ln=w}else ln=t}lines.push(ln);
-          const y0=H*0.78-(lines.length-1)*fs*1.25;ctx.lineJoin='round';ctx.lineWidth=fs*0.16;ctx.strokeStyle='rgba(0,0,0,.55)';ctx.fillStyle='#fff';
-          lines.forEach((t,k)=>{ctx.strokeText(t,W/2,y0+k*fs*1.25);ctx.fillText(t,W/2,y0+k*fs*1.25)});ctx.textAlign='start'}
+          const y0=H*0.78-(lines.length-1)*fs*1.25;ctx.lineJoin='round';const thin=F.w<500;ctx.lineWidth=fs*0.16;ctx.strokeStyle='rgba(0,0,0,.55)';ctx.fillStyle='#fff';if(thin){ctx.shadowColor='rgba(0,0,0,.75)';ctx.shadowBlur=fs*0.25;ctx.shadowOffsetY=fs*0.04}
+          lines.forEach((t,k)=>{if(!thin)ctx.strokeText(t,W/2,y0+k*fs*1.25);ctx.fillText(t,W/2,y0+k*fs*1.25)});ctx.textAlign='start';ctx.shadowBlur=0;ctx.shadowOffsetY=0;ctx.shadowColor='transparent'}
         if(cap){const fs=Math.round(H*0.042*F.s);ctx.font=F.w+' '+fs+'px '+F.f+',sans-serif';const t=dayLabel(c.day)+'  '+clockLabel(c.ts+v.currentTime*1000);
           ctx.shadowColor='rgba(0,0,0,.6)';ctx.shadowBlur=8;ctx.fillStyle='#fff';ctx.fillText(t,fs,H-fs*1.4);ctx.shadowBlur=0}
         bar.style.width=Math.min(100,(doneSec+v.currentTime)/total*100)+'%';
