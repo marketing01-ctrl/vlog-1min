@@ -132,7 +132,7 @@ main{padding-top:max(20px,env(safe-area-inset-top))}
 
 <div class="opts">
   <div class="fontpick"><button type="button" class="fonthead" id="fontHead" aria-expanded="false" aria-controls="fonts"><span>자막 글씨체</span><span class="cur"><b id="fontCur"></b><i aria-hidden="true">▾</i></span></button><div class="fonts" id="fonts" role="radiogroup" aria-label="자막 글씨체" hidden></div></div>
-  <label>컷마다 날짜·시간 자막 <input type="checkbox" id="optCap" checked></label>
+  <label>오른쪽 위에 시간 표시 <input type="checkbox" id="optCap" checked></label>
   <label>컷당 최대 길이
     <select id="optMax"><option value="10">10초</option><option value="30">30초</option><option value="60" selected>1분</option></select>
   </label>
@@ -413,11 +413,12 @@ $('#makeBtn').addEventListener('click',async()=>{
   rec.start(1000);
   for(let i=0;i<list.length;i++){
     const c=list[i];setStatus((i+1)+' / '+list.length+'컷 이어 붙이는 중… 화면을 켜 두세요');
-    const v=document.createElement('video');v.playsInline=true;v.preload='auto';v.src=urlOf(c);
+    const v=document.createElement('video');v.playsInline=true;v.muted=true;v.preload='auto';v.src=urlOf(c);
+    let ab=null;if(ac){try{ab=await ac.decodeAudioData(await c.blob.arrayBuffer())}catch(e){ab=null;noSound=true}}
     await waitEvt(v,'loadeddata');
-    let src=null;if(ac){try{src=ac.createMediaElementSource(v);src.connect(dest)}catch(e){src=null}}
-    try{await v.play()}catch(e){v.muted=true;noSound=true;try{await v.play()}catch(e2){continue}}
     const lim=Math.min(max,c.dur||max);
+    try{await v.play()}catch(e){continue}
+    let src=null;if(ab){try{src=ac.createBufferSource();src.buffer=ab;src.connect(dest);const off=v.currentTime;src.start(0,off,Math.max(0,lim-off))}catch(e){src=null}}
     await new Promise(res=>{
       const step=()=>{
         if(v.ended||v.currentTime>=lim){res();return}
@@ -425,16 +426,16 @@ $('#makeBtn').addEventListener('click',async()=>{
         ctx.fillStyle='#000';ctx.fillRect(0,0,W,H);ctx.save();ctx.translate(W/2,H/2);ctx.rotate(rot*Math.PI/180);ctx.drawImage(v,-dw/2,-dh/2,dw,dh);ctx.restore();
         if(c.text){const fs=Math.round(Math.min(W,H)*0.065*F.s);ctx.font=F.w+' '+fs+'px '+F.f+',sans-serif';ctx.textAlign='center';
           const words=c.text.split(' '),lines=[];let ln='';for(const w of words){const t=ln?ln+' '+w:w;if(ctx.measureText(t).width>W*0.86&&ln){lines.push(ln);ln=w}else ln=t}lines.push(ln);
-          const y0=H*0.78-(lines.length-1)*fs*1.25;ctx.lineJoin='round';const thin=F.w<500;ctx.lineWidth=fs*0.16;ctx.strokeStyle='rgba(0,0,0,.55)';ctx.fillStyle='#fff';if(thin){ctx.shadowColor='rgba(0,0,0,.75)';ctx.shadowBlur=fs*0.25;ctx.shadowOffsetY=fs*0.04}
+          const y0=H*0.88-(lines.length-1)*fs*1.25;ctx.lineJoin='round';const thin=F.w<500;ctx.lineWidth=fs*0.16;ctx.strokeStyle='rgba(0,0,0,.55)';ctx.fillStyle='#fff';if(thin){ctx.shadowColor='rgba(0,0,0,.75)';ctx.shadowBlur=fs*0.25;ctx.shadowOffsetY=fs*0.04}
           lines.forEach((t,k)=>{if(!thin)ctx.strokeText(t,W/2,y0+k*fs*1.25);ctx.fillText(t,W/2,y0+k*fs*1.25)});ctx.textAlign='start';ctx.shadowBlur=0;ctx.shadowOffsetY=0;ctx.shadowColor='transparent'}
-        if(cap){const fs=Math.round(H*0.042*F.s);ctx.font=F.w+' '+fs+'px '+F.f+',sans-serif';const t=dayLabel(c.day)+'  '+clockLabel(c.ts+v.currentTime*1000);
-          ctx.shadowColor='rgba(0,0,0,.6)';ctx.shadowBlur=8;ctx.fillStyle='#fff';ctx.fillText(t,fs,H-fs*1.4);ctx.shadowBlur=0}
+        if(cap){const fs=Math.round(H*0.042*F.s);ctx.font=F.w+' '+fs+'px '+F.f+',sans-serif';const t=clockLabel(c.ts+v.currentTime*1000);
+          ctx.shadowColor='rgba(0,0,0,.6)';ctx.shadowBlur=8;ctx.fillStyle='#fff';ctx.textAlign='right';ctx.textBaseline='top';ctx.fillText(t,W-fs*1.2,fs*1.1);ctx.textAlign='start';ctx.textBaseline='alphabetic';ctx.shadowBlur=0}
         bar.style.width=Math.min(100,(doneSec+v.currentTime)/total*100)+'%';
         requestAnimationFrame(step);
       };step();
       v.onended=()=>res();
     });
-    v.pause();doneSec+=lim;if(src)try{src.disconnect()}catch(e){}
+    v.pause();doneSec+=lim;if(src){try{src.stop()}catch(e){}try{src.disconnect()}catch(e){}}
     v.removeAttribute('src');v.load();
   }
   rec.stop();await stopped;if(ac)ac.close();
@@ -442,7 +443,7 @@ $('#makeBtn').addEventListener('click',async()=>{
   outBlob=new Blob(chunks,{type});outName='vlog-'+cur+(type.includes('mp4')?'.mp4':'.webm');
   $('#out').src=URL.createObjectURL(outBlob);$('#result').style.display='block';
   bar.style.width='100%';
-  setStatus('완성했어요! '+fmtDur(doneSec)+(noSound?' (이 브라우저가 소리를 막아 일부 컷은 소리 없이 들어갔어요)':''));
+  setStatus('완성했어요! '+fmtDur(doneSec)+(noSound?' (소리를 읽지 못한 컷이 있어 그 컷은 소리 없이 들어갔어요)':''));
   busy=false;$('#makeBtn').disabled=false;$('#result').scrollIntoView({behavior:'smooth',block:'start'});
 });
 
