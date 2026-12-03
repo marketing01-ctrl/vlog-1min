@@ -487,7 +487,14 @@ $('#makeBtn').addEventListener('click',async()=>{
     v.pause();doneSec+=stalled?v.currentTime:lim;if(src){try{src.stop()}catch(e){}try{src.disconnect()}catch(e){}}
     v.removeAttribute('src');v.load();v.remove();
   }
-  rec.stop();await stopped;if(ac)ac.close();
+  setStatus('마무리하는 중…');
+  try{if(rec.state==='recording')rec.requestData()}catch(e){}
+  await new Promise(r=>setTimeout(r,400));
+  try{if(rec.state!=='inactive')rec.stop()}catch(e){}
+  const okStop=await Promise.race([stopped.then(()=>true),new Promise(r=>setTimeout(()=>r(false),6000))]);
+  stream.getTracks().forEach(t=>{try{t.stop()}catch(e){}});
+  if(ac)try{ac.close()}catch(e){}
+  if(!chunks.length){setStatus('영상 파일을 만들지 못했어요. 앱을 껐다 켠 뒤 다시 해 주세요.');busy=false;$('#makeBtn').disabled=false;$('#stopBtn').hidden=true;return}
   const type=(rec.mimeType||mime||'video/webm').split(';')[0];
   outBlob=new Blob(chunks,{type});outName='vlog-'+cur+(type.includes('mp4')?'.mp4':'.webm');
   $('#out').src=URL.createObjectURL(outBlob);$('#result').style.display='block';
